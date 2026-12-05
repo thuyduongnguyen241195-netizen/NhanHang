@@ -165,8 +165,8 @@ function render(){var p=pending(),cnt={ALL:p.length,KR:0,JP:0,US:0};p.forEach(fu
  Array.prototype.forEach.call(document.querySelectorAll('.chip'),function(b){b.onclick=function(){filt=b.dataset.c;render();recvBar()}});
  var q=dig($('q').value),arr=p.filter(function(i){return(filt==='ALL'||i.c===filt)&&(!q||i.d.indexOf(q)>=0)});
  if(!arr.length){$('list').innerHTML='<div class="empty">'+(q?'Không có món nào khớp':'Không còn món chờ nhận 🎉')+'</div>';return}
- $('list').innerHTML=arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+esc(i.tr)+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
- Array.prototype.forEach.call(document.querySelectorAll('.card'),function(c){c.onclick=function(){openSheet([arr[c.dataset.n]],arr[c.dataset.n].tr)}})}
+ $('list').innerHTML=arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+(i.tr?esc(i.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
+ Array.prototype.forEach.call(document.querySelectorAll('.card'),function(c){c.onclick=function(){openSheet([arr[c.dataset.n]],arr[c.dataset.n].tr||'Chưa có mã')}})}
 $('q').oninput=render;
 $('q').onkeydown=function(e){if(e.key==='Enter'){var v=$('q').value.trim();if(dig(v).length>=4)lookup(v)}};
 
@@ -182,7 +182,7 @@ function openSheet(m,code){cur=m;PEND={};$('snext').textContent='▣ Quét tiế
  if(!m.length)h+='<div class="big" style="text-align:center"><div style="font-size:40px">❓</div><b>Không có trong danh sách chờ nhận</b><div class="small" style="color:#666;margin-top:6px">Có thể món đã nhận rồi, hoặc NCC vừa thêm tracking.</div><button class="btn" id="rtry">⟳ Làm mới rồi tìm lại</button></div>';
  m.forEach(function(it,n){h+='<div class="big" id="b'+n+'">'+(it.img?'<img referrerpolicy="no-referrer" src="'+esc(it.img)+'" onerror="this.remove()">':'')+
   '<div class="row"><span><span class="flag">'+FL[it.c]+' '+NM[it.c]+'</span>tab '+esc(it.t)+' · dòng '+it.r+(it.od?'<span class="odb">Quá hạn – NCC chịu</span>':'')+'</span><a class="lnk" href="'+esc(it.l)+'" target="_blank">Link ↗</a></div>'+
-  '<div class="row"><b style="font-size:16px;word-break:break-all">'+esc(it.tr)+'</b><span class="price">'+vnd(it.p)+'</span></div><div id="a'+n+'"></div></div>'});
+  '<div class="row"><b style="font-size:16px;word-break:break-all">'+(it.tr?esc(it.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="price">'+vnd(it.p)+'</span></div><div id="a'+n+'"></div></div>'});
  $('sheet').innerHTML=h;
  m.forEach(function(it,n){actions(it,n)});
  if($('rtry'))$('rtry').onclick=function(){this.textContent='Đang làm mới…';google.script.run.withSuccessHandler(function(j){setData(j);lookup(code)}).apiRefresh()};
