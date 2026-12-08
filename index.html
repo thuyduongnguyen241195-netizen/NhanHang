@@ -282,12 +282,18 @@ $('photo').onchange=function(e){var f=e.target.files[0];if(!f)return;e.target.va
 
 /* ---- danh sách ĐANG NHẬN: chung cho mọi máy (đọc từ file NCC), giữ qua ngày đến khi bấm "Đã nhận toàn bộ" ---- */
 var SV=ls('dangNhan')||null,svT=0,svBusy=false,LISTOPEN=false;
+/* món đã "Xoá danh sách" (đã nhận + đã tự up Sapo): chỉ ẩn khỏi danh sách, KHÔNG bỏ nhận trên file NCC */
+var AN=ls('anDS')||{};function anK(c,x){return c+'|'+x.t+'|'+x.row+'|'+(x.tr||'')}
 function svKeys(){var sk={};if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){sk[c+'|'+x.t+'|'+x.row]=1})});return sk}
 function recvAll(){var a=ls('recv')||[],sk=svKeys(),now=Date.now(),q=Q||[];
  a=a.filter(function(x){return x.row&&!sk[x.c+'|'+x.t+'|'+x.row]&&(now-x.at<600000||q.some(function(y){return y.c===x.c&&y.tab===x.t&&y.row==x.row}))});ls('recv',a);
- var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p};
+ var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){if(AN[anK(c,x)])return;var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p};
   out.push({k:key(it),c:c,tr:x.tr,p:x.p,kg:x.kg||'',sl:x.sl||1,t:x.t,row:x.row,at:x.at||0,it:it,stt:x.stt||0,img:x.img||'',l:x.l||'',mat:!!x.mat,ss:r.ss||'',gid:(r.gid||{})[x.t]})})});
- return out.concat(a)}
+ return out.concat(a.filter(function(x){return!AN[anK(x.c,x)]}))}
+function clearList(c){var g=recvAll().filter(function(x){return x.c===c});if(!g.length)return;
+ if(!confirm('Xoá danh sách đang nhận '+NM[c]+' ('+sumTxt(g)+')?\nDùng khi các món này đã nhận và đã tự up Sapo.\nChỉ xoá khỏi danh sách — KHÔNG bỏ nhận trên file NCC, KHÔNG đụng File Sapo.'))return;
+ g.forEach(function(x){AN[anK(c,x)]=Date.now()});var lim=Date.now()-180*864e5;Object.keys(AN).forEach(function(k){if(AN[k]<lim)delete AN[k]});ls('anDS',AN);
+ ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();showList();toast('Đã xoá danh sách '+NM[c])}
 function recvAdd(it,r,kg,sl){var a=(ls('recv')||[]).filter(function(x){return x.k!==key(it)});a.push({k:key(it),c:it.c,tr:it.tr,p:it.p,kg:kg||'',sl:sl||1,t:it.t,row:r.row,at:Date.now(),it:it});ls('recv',a);recvBar()}
 function recvDel(it,row){ls('recv',(ls('recv')||[]).filter(function(x){return x.k!==key(it)}));
  if(SV&&SV[it.c]&&SV[it.c].items){SV[it.c].items=SV[it.c].items.filter(function(x){return!(x.t===it.t&&x.row==row)});ls('dangNhan',SV)}recvBar()}
@@ -315,10 +321,11 @@ function showList(){var all=recvAll().slice().sort(function(x,y){return ((x.stt|
  cs.forEach(function(c){var g=all.filter(function(x){return x.c===c});if(!g.length&&filt==='ALL')return;
   var d=SV&&SV[c]&&SV[c].key?(c==='US'?'kiện ':'đợt ')+SV[c].key:'';
   h+='<div class="sh-h"><span>'+FL[c]+' Đang nhận '+NM[c]+'</span><span>'+sumTxt(g)+'</span></div>'+(d?'<div class="small" style="color:#666;margin:-4px 0 8px">'+esc(d)+' · chung mọi máy · tự cập nhật</div>':'')+
-   (g.length?g.map(function(x){a.push(x);return rowHtml(x,a.length-1)}).join('')+'<button class="btn green" data-fin="'+c+'">✅ Đã nhận toàn bộ hàng '+NM[c]+'</button>':'<div class="empty">Chưa có món '+NM[c]+' nào đang nhận</div>')});
+   (g.length?g.map(function(x){a.push(x);return rowHtml(x,a.length-1)}).join('')+'<div style="display:flex;gap:8px"><button class="btn green" style="flex:2" data-fin="'+c+'">✅ Đã nhận toàn bộ hàng '+NM[c]+'</button><button class="btn gray" style="flex:1" data-clr="'+c+'">🗑 Xoá danh sách</button></div>':'<div class="empty">Chưa có món '+NM[c]+' nào đang nhận</div>')});
  if(!h)h='<div class="empty">Chưa có món nào đang nhận</div>';
  showSheet(h,true);LISTOPEN=true;
  Array.prototype.forEach.call(document.querySelectorAll('[data-fin]'),function(b){b.onclick=function(){finish(b.dataset.fin)}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-clr]'),function(b){b.onclick=function(){clearList(b.dataset.clr)}});
  Array.prototype.forEach.call(document.querySelectorAll('.rx'),function(b){b.onclick=function(){var x=a[+b.dataset.i];
   if(confirm('Bỏ nhận món '+x.tr+' (tab '+x.t+' dòng '+x.row+')?\nXoá ngày nhận trên file NCC và bỏ khỏi File Sapo — mọi máy đều thấy.')){b.disabled=true;undo(x.it,x.row,x.kg,showList)}}})}
 $('rview').onclick=function(){showList();loadSV(function(){if(LISTOPEN)showList()})};
