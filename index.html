@@ -119,7 +119,7 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
@@ -282,18 +282,18 @@ $('photo').onchange=function(e){var f=e.target.files[0];if(!f)return;e.target.va
 
 /* ---- danh sách ĐANG NHẬN: chung cho mọi máy (đọc từ file NCC), giữ qua ngày đến khi bấm "Đã nhận toàn bộ" ---- */
 var SV=ls('dangNhan')||null,svT=0,svBusy=false,LISTOPEN=false;
-/* món đã "Xoá danh sách" (đã nhận + đã tự up Sapo): chỉ ẩn khỏi danh sách, KHÔNG bỏ nhận trên file NCC */
-var AN=ls('anDS')||{};function anK(c,x){return c+'|'+x.t+'|'+x.row+'|'+(x.tr||'')}
 function svKeys(){var sk={};if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){sk[c+'|'+x.t+'|'+x.row]=1})});return sk}
 function recvAll(){var a=ls('recv')||[],sk=svKeys(),now=Date.now(),q=Q||[];
  a=a.filter(function(x){return x.row&&!sk[x.c+'|'+x.t+'|'+x.row]&&(now-x.at<600000||q.some(function(y){return y.c===x.c&&y.tab===x.t&&y.row==x.row}))});ls('recv',a);
- var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){if(AN[anK(c,x)])return;var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p};
+ var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p};
   out.push({k:key(it),c:c,tr:x.tr,p:x.p,kg:x.kg||'',sl:x.sl||1,t:x.t,row:x.row,at:x.at||0,it:it,stt:x.stt||0,img:x.img||'',l:x.l||'',mat:!!x.mat,ss:r.ss||'',gid:(r.gid||{})[x.t]})})});
- return out.concat(a.filter(function(x){return!AN[anK(x.c,x)]}))}
+ return out.concat(a)}
 function clearList(c){var g=recvAll().filter(function(x){return x.c===c});if(!g.length)return;
- if(!confirm('Xoá danh sách đang nhận '+NM[c]+' ('+sumTxt(g)+')?\nDùng khi các món này đã nhận và đã tự up Sapo.\nChỉ xoá khỏi danh sách — KHÔNG bỏ nhận trên file NCC, KHÔNG đụng File Sapo.'))return;
- g.forEach(function(x){AN[anK(c,x)]=Date.now()});var lim=Date.now()-180*864e5;Object.keys(AN).forEach(function(k){if(AN[k]<lim)delete AN[k]});ls('anDS',AN);
- ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();showList();toast('Đã xoá danh sách '+NM[c])}
+ var d=SV&&SV[c]&&SV[c].key?(c==='US'?'kiện ':'đợt ')+SV[c].key:'';
+ if(!confirm('Xoá danh sách đang nhận '+NM[c]+(d?' ('+d+')':'')+'?\n'+sumTxt(g)+'\nDùng khi các món này đã nhận và ĐÃ up Sapo.\n• Đóng đợt '+NM[c]+' trên MỌI MÁY, đánh dấu "đã up Sapo" để không up trùng.\n• KHÔNG bỏ nhận trên file NCC, KHÔNG sửa File Sapo.\n• Lần quét '+NM[c]+' sau mở đợt mới.'))return;
+ showSheet('<div class="empty">⏳ Đang xoá danh sách '+NM[c]+' trên mọi máy…</div>',true);
+ google.script.run.withSuccessHandler(function(r){if(SV)SV[c]={key:'',items:[]};ls('dangNhan',SV);ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();showList();toast((r&&r.msg)||('Đã xoá danh sách '+NM[c]))})
+  .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Chưa xoá được: '+esc(e.message)+'<br>Thử lại sau ít phút.</div>',true)}).apiXoaDS(c)}
 function recvAdd(it,r,kg,sl){var a=(ls('recv')||[]).filter(function(x){return x.k!==key(it)});a.push({k:key(it),c:it.c,tr:it.tr,p:it.p,kg:kg||'',sl:sl||1,t:it.t,row:r.row,at:Date.now(),it:it});ls('recv',a);recvBar()}
 function recvDel(it,row){ls('recv',(ls('recv')||[]).filter(function(x){return x.k!==key(it)}));
  if(SV&&SV[it.c]&&SV[it.c].items){SV[it.c].items=SV[it.c].items.filter(function(x){return!(x.t===it.t&&x.row==row)});ls('dangNhan',SV)}recvBar()}
