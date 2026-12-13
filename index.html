@@ -85,6 +85,10 @@ header{padding-top:max(12px,env(safe-area-inset-top))}
 .fab{left:12px;transform:none;width:calc(62% - 18px);padding:18px 0}
 .fab2{position:fixed;right:12px;bottom:22px;z-index:6;width:calc(38% - 18px);padding:18px 0;border-radius:34px;border:2px solid #ee4d2d;background:#fff;color:#ee4d2d;font-size:17px;font-weight:700;box-shadow:0 6px 18px #0002}
 .kin{width:100%;padding:16px;font-size:24px;letter-spacing:1px;border:2px solid #ee4d2d;border-radius:12px;text-align:center}
+.hb{flex:none;font-size:12px;font-weight:700;border-radius:8px;padding:4px 8px}.hb.g{background:#dcfce7;color:#166534}.hb.y{background:#fef9c3;color:#854d0e}.hb.r{background:#fee2e2;color:#991b1b}
+.tk.hi.no{border-left:5px solid #dc2626}.tk.hi.ok{border-left:5px solid #16a34a}.tk.hi.wait{border-left:5px solid #eab308}
+.chip.hist{background:#0003}
+.hbtn{border:0;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700;background:#16a34a;color:#fff}.hbtn.off{background:#f3f4f6;color:#6b7280}
 </style></head><body>
 <header>
  <div class="top"><div><h1>📦 Nhận hàng</h1><small id="upd">Đang tải…</small></div><div><button class="ref" id="share" title="Kết nối máy nhân viên" style="margin-right:6px">📲</button><button class="ref" id="ref">⟳</button></div></div>
@@ -119,7 +123,7 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
@@ -158,8 +162,9 @@ $('ref').onclick=function(){$('upd').textContent='Đang làm mới…';
 
 /* ---- danh sách kiểu app giao hàng ---- */
 function render(){var p=pending(),cnt={ALL:p.length,KR:0,JP:0,US:0};p.forEach(function(i){cnt[i.c]++});
- $('chips').innerHTML=['ALL','KR','JP','US'].map(function(c){return'<button class="chip'+(filt===c?' on':'')+'" data-c="'+c+'">'+(c==='ALL'?'Tất cả':FL[c]+' '+NM[c])+' '+cnt[c]+'</button>'}).join('');
- Array.prototype.forEach.call(document.querySelectorAll('.chip'),function(b){b.onclick=function(){filt=b.dataset.c;render();recvBar()}});
+ $('chips').innerHTML=['ALL','KR','JP','US'].map(function(c){return'<button class="chip'+(filt===c?' on':'')+'" data-c="'+c+'">'+(c==='ALL'?'Tất cả':FL[c]+' '+NM[c])+' '+cnt[c]+'</button>'}).join('')+'<button class="chip hist" id="hist">🕘 Lịch sử'+(HCNT?' · <span style="color:#fde047">'+HCNT+' chưa up</span>':'')+'</button>';
+ Array.prototype.forEach.call(document.querySelectorAll('.chip:not(.hist)'),function(b){b.onclick=function(){filt=b.dataset.c;render();recvBar()}});
+ $('hist').onclick=showHist;
  var q=dig($('q').value),arr=p.filter(function(i){return(filt==='ALL'||i.c===filt)&&(!q||i.d.indexOf(q)>=0)});
  if(!arr.length){$('list').innerHTML='<div class="empty">'+(q?'Không có món nào khớp':'Không còn món chờ nhận 🎉')+'</div>';return}
  $('list').innerHTML=arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+(i.tr?esc(i.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
@@ -391,6 +396,47 @@ window.addEventListener('pagehide',function(){if(Q.length&&!qBusy)qRun()});
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&Q.length)qKick(300)});
 if(Q.length&&CFG)qKick(1500);
 
+
+/* ---- LỊCH SỬ HÀNG ĐÃ NHẬN: đọc tab "Nhận hàng" của 3 file NCC (chung mọi máy), cột J = trạng thái Up Sapo ---- */
+var NCC={KR:'1Wm0SuqUDCGElkhwArWvmQbFzljCZ5O5MdnY1UNu0np4',JP:'1bJ8rBJTuDLigbuJbEiEAWhVVWFJzccobf-9PZ05_ctw',US:'1-7-gwWFNkZngThFDAbNH4jBXg7o9XlkKotGE02EIWiI'};
+var HCNT=ls('histCnt')||0,HDAYS=45;
+function csv(t){var R=[],r=[],f='',q=false;for(var i=0;i<t.length;i++){var ch=t[i];
+ if(q){if(ch=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=ch}
+ else if(ch=='"')q=true;else if(ch==','){r.push(f);f=''}else if(ch=='\n'){r.push(f);R.push(r);r=[];f=''}else if(ch!='\r')f+=ch}
+ if(f||r.length){r.push(f);R.push(r)}return R}
+function dNum(s,yDef){var m=String(s||'').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(!m)return 0;var y=m[3]?+m[3]:yDef;if(y<100)y+=2000;
+ var t=Date.UTC(y,+m[2]-1,+m[1]);if(!m[3]&&t>Date.now()+864e5*20)t=Date.UTC(y-1,+m[2]-1,+m[1]);return t}
+function histOne(c){return fetch('https://docs.google.com/spreadsheets/d/'+NCC[c]+'/gviz/tq?tqx=out:csv&headers=1&sheet='+encodeURIComponent('Nhận hàng')+'&range=A1:K300')
+ .then(function(r){if(!r.ok)throw new Error(r.status);return r.text()}).then(function(t){var rows=csv(t).slice(1),y=new Date().getFullYear(),out=[];
+  rows.forEach(function(v,i){if(!v||!v[8]&&!v[1])return;
+   var us=c==='US',ten=us?(v[2]||v[0]):v[1],ngay=us?v[1]:v[0],sl=+dig(v[us?3:2])||0,up=String(v[9]||'').trim();
+   if(!sl)return;   // đợt không còn món nào
+   var k=String(v[10]||'').trim().toUpperCase(),daUp=k==='TRUE'||(!k&&/^✓/.test(up));   // cột K "Đã up Sapo" (ô tick) = chung app + sheet
+   var tt=daUp?'ok':/(CHỜ|ĐANG|chờ|đang)/.test(up)?'wait':'no';
+   out.push({c:c,ten:ten,ngay:ngay,t:dNum(ngay,y),i:i,sl:sl,kg:us?'':v[3],tien:us?v[4]:'',st:v[7]||'',up:up,tt:tt,link:v[8]||''})});
+  return out})}
+var HD=[],HERR=[];
+function showHist(){showSheet('<div class="empty">⏳ Đang tải lịch sử hàng đã nhận…</div>',true);
+ var cs=['KR','JP','US'],err=[];
+ Promise.all(cs.map(function(c){return histOne(c).catch(function(e){err.push(NM[c]);return[]})})).then(function(rs){
+  var lim=Date.now()-HDAYS*864e5;HD=[].concat.apply([],rs).filter(function(x){return!x.t||x.t>=lim}).sort(function(a,b){return(b.t-a.t)||(a.c<b.c?-1:1)});HERR=err;drawHist()})}
+function drawHist(){var all=HD,err=HERR;
+  var chua=all.filter(function(x){return x.tt!=='ok'}).length;HCNT=chua;ls('histCnt',chua);render();
+  var h='<div class="sh-h"><span>🕘 Lịch sử hàng đã nhận</span><span>'+HDAYS+' ngày gần đây</span></div>'+
+   '<div class="small" style="color:#666;margin:-4px 2px 10px">'+(chua?'<b style="color:#dc2626">'+chua+' đợt chưa up Sapo</b>':'<b style="color:#16a34a">Tất cả đã up Sapo ✓</b>')+' · chung mọi máy'+(err.length?' · <span style="color:#dc2626">⚠ chưa tải được '+err.join(', ')+'</span>':'')+'</div>';
+  if(!all.length)h+='<div class="empty">Chưa có đợt nhận nào</div>';
+  all.forEach(function(x){var badge=x.tt==='ok'?'<span class="hb g">✓ Đã up Sapo</span>':x.tt==='wait'?'<span class="hb y">⏳ Đang chờ up</span>':'<span class="hb r">✗ Chưa up Sapo</span>';
+   h+='<div class="tk hi '+x.tt+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+FL[x.c]+' '+esc(x.ten)+'</h3>'+badge+'</div>'+
+    '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+
+    (x.up&&x.tt!=='no'?'<div class="small" style="color:#666;margin-top:4px">'+esc(x.up)+'</div>':'<div class="small" style="color:#888;margin-top:4px">'+esc(x.st)+'</div>')+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+(x.link?'<a class="lnk" target="_blank" href="'+esc(x.link)+'">Mở File Sapo ↗</a>':'<span></span>')+
+    (x.link?(x.tt==='ok'?'<button class="hbtn off" data-h="'+all.indexOf(x)+'">↩ Bỏ đánh dấu</button>':'<button class="hbtn" data-h="'+all.indexOf(x)+'">✓ Đã up Sapo</button>'):'')+'</div></div>'});
+  showSheet(h,true);
+  Array.prototype.forEach.call(document.querySelectorAll('.hbtn'),function(b){b.onclick=function(){var x=all[+b.dataset.h],val=x.tt!=='ok';
+   if(!val&&!confirm('Bỏ đánh dấu "đã up Sapo" cho '+x.ten+'?'))return;
+   b.disabled=true;b.textContent='⏳ Đang lưu…';
+   google.script.run.withSuccessHandler(function(){x.tt=val?'ok':'no';if(val&&!/^✓/.test(x.up))x.up='✓ Đã đánh dấu up Sapo';drawHist();toast(val?'✓ Đã ghi "đã up Sapo" vào sheet NCC':'Đã bỏ đánh dấu','ok')})
+    .withFailureHandler(function(e){b.disabled=false;b.textContent=val?'✓ Đã up Sapo':'↩ Bỏ đánh dấu';toast(e.message,'err')}).apiDaUp(x.c,x.link,val)}})}
 /* ---- màn hình kết nối: dán link/mã ngay trong app (dùng được cả ở biểu tượng màn hình chính) ---- */
 function parseCfg(txt){var m=String(txt||'').trim().match(/(?:c=)?([A-Za-z0-9_\-=]{20,})\s*$/);if(!m)return null;
  try{var t=atob(m[1].replace(/-/g,'+').replace(/_/g,'/')).split('|');if(/^https:\/\//.test(t[0])&&t[1])return{api:t[0],k:t[1]}}catch(e){}return null}
