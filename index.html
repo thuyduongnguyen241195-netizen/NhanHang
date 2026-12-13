@@ -464,6 +464,11 @@ function showShare(){if(!CFG){toast('Máy này chưa kết nối','err');return}
   $('cpy').onclick=function(){navigator.clipboard.writeText(shareLink()).then(function(){toast('Đã sao chép link','ok')})}}
  if(window.qrcode)draw();else{var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=draw;sc.onerror=function(){toast('Không tải được bộ tạo QR','err')};document.head.appendChild(sc)}}
 $('share').onclick=showShare;
+/* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
+var VER='2026-12-13b';
+function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
+ if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
+setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
 if(!CFG)showConnect();
 else load();
 </script></body></html>
