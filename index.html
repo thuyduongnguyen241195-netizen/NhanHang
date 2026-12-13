@@ -123,7 +123,7 @@ function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fai
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
-var PEND={};
+var PEND={},PENDT={};   // PENDT: giờ chọn cân (Hàn/Nhật) = giờ nhận món
 var D={items:[],rate:135000},filt='ALL',hidden={},scanner=null,camOn=false,useFile=false,lastCode='',lastT=0,toastT;
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -144,16 +144,13 @@ function setData(json){D=JSON.parse(json);ls('kho',json);
  var m=Math.round((Date.now()-D.updated)/60000);
  $('upd').textContent='Cập nhật '+(m<1?'vừa xong':m+' phút trước')+(D.errs&&D.errs.length?' · ⚠ '+D.errs.join('; '):'');renderDoi();render()}
 function tr(n){return(n/1e6).toFixed(1).replace('.',',')+'tr'}
-function renderDoi(){var ck=D.checks||{},rows='',warn=0;
- ['KR','JP','US'].forEach(function(c){var k=ck[c];if(!k)return;var tot=k.sum+k.ntSum;
-  var line=FL[c]+' <b>'+NM[c]+'</b>: có mã '+tr(k.sum)+' ('+k.n+' món)'+(k.ntN?' + chưa mã '+tr(k.ntSum)+' ('+k.ntN+')':'')+' = <b>'+tr(tot)+'</b>'+
-   (k.odN?'<br><span style="color:#888">Quá hạn, NCC chịu (Sổ không tính): '+tr(k.odSum)+' ('+k.odN+' món)</span>':'');
-  if(k.so==null)line+='<br><span class="bad">Không đọc được ô ĐANG VỀ trên Dashboard</span>';
-  else{var d=tot-k.so,ok=Math.abs(d)<=Math.max(300000,k.so*0.02);if(!ok)warn++;
-   line+='<br>Sổ: '+tr(k.so)+' → '+(ok?'<span class="ok2">✓ khớp'+(d?' (lệch '+(d>0?'+':'')+tr(d)+')':'')+'</span>':'<span class="bad">⚠ lệch '+(d>0?'+':'')+tr(d)+'</span>')}
-  rows+='<div class="r">'+line+'</div>'});
- $('doi').innerHTML=rows?'<details class="doi"'+(warn?' open':'')+'><summary>'+(warn?'⚠ Hàng chưa về LỆCH với Sổ ('+warn+' nước)':'✓ Hàng chưa về khớp với Sổ')+' ▾</summary>'+rows+'</details>':''}
-function pending(){return D.items.filter(function(i){return!hidden[key(i)]})}
+function renderDoi(){var ck=D.checks||{},rows='';   // chỉ tính hàng ĐÃ CÓ MÃ tracking (bỏ hàng chưa có mã)
+ ['KR','JP','US'].forEach(function(c){var k=ck[c];if(!k)return;
+  rows+='<div class="r">'+FL[c]+' <b>'+NM[c]+'</b>: có mã chưa nhận <b>'+tr(k.sum)+'</b> ('+k.n+' món)'+
+   (k.odN?'<br><span style="color:#888">Quá hạn, NCC chịu: '+tr(k.odSum)+' ('+k.odN+' món)</span>':'')+'</div>'});
+ $('doi').innerHTML=rows?'<details class="doi"><summary>📦 Hàng có mã đang chờ nhận ▾</summary>'+rows+'</details>':''}
+// chỉ món ĐÃ CÓ MÃ; bỏ món đã nhận ở máy này (hidden) hoặc ở máy khác (có trong danh sách Đang nhận chung)
+function pending(){var sk=svKeys();return D.items.filter(function(i){return i.d.length>=6&&!hidden[key(i)]&&!sk[i.c+'|'+i.t+'|'+i.r]})}
 function load(){var c=localStorage.getItem('kho');if(c)try{setData(c)}catch(e){}
  google.script.run.withSuccessHandler(setData).withFailureHandler(function(e){if(!D.items.length)showConnect('Không kết nối được: '+e.message+' — dán lại link mới');else toast(e.message,'err')}).apiIndex()}
 $('ref').onclick=function(){$('upd').textContent='Đang làm mới…';
@@ -178,7 +175,7 @@ function lookup(code){var q=dig(code);if(q.length<4)return;
 
 /* ---- bảng món (bottom sheet) ---- */
 var cur=[];
-function openSheet(m,code){cur=m;PEND={};$('snext').textContent='▣ Quét tiếp';var h='<div class="sh-h"><span>'+esc(code)+'</span><span>'+(m.length?m.length+' món':'')+'</span></div>';
+function openSheet(m,code){cur=m;PEND={};PENDT={};$('snext').textContent='▣ Quét tiếp';var h='<div class="sh-h"><span>'+esc(code)+'</span><span>'+(m.length?m.length+' món':'')+'</span></div>';
  if(!m.length)h+='<div class="big" style="text-align:center"><div style="font-size:40px">❓</div><b>Không có trong danh sách chờ nhận</b><div class="small" style="color:#666;margin-top:6px">Có thể món đã nhận rồi, hoặc NCC vừa thêm tracking.</div><button class="btn" id="rtry">⟳ Làm mới rồi tìm lại</button></div>';
  m.forEach(function(it,n){h+='<div class="big" id="b'+n+'">'+(it.img?'<img referrerpolicy="no-referrer" src="'+esc(it.img)+'" onerror="this.remove()">':'')+
   '<div class="row"><span><span class="flag">'+FL[it.c]+' '+NM[it.c]+'</span>tab '+esc(it.t)+' · dòng '+it.r+(it.od?'<span class="odb">Quá hạn – NCC chịu</span>':'')+'</span><a class="lnk" href="'+esc(it.l)+'" target="_blank">Link ↗</a></div>'+
@@ -188,8 +185,8 @@ function openSheet(m,code){cur=m;PEND={};$('snext').textContent='▣ Quét tiế
  if($('rtry'))$('rtry').onclick=function(){this.textContent='Đang làm mới…';google.script.run.withSuccessHandler(function(j){setData(j);lookup(code)}).apiRefresh()};
  $('mask').style.display='block';$('sbar').style.display='flex';setTimeout(function(){$('sheet').classList.add('open')},10)}
 function closeSheet(){$('snext').style.display='';$('sheet').classList.remove('open');$('mask').style.display='none';$('sbar').style.display='none'}
-function savePend(){Object.keys(PEND).forEach(function(n){if(cur&&cur[n])receive(cur[n],+n,PEND[n])});PEND={}}
-function dongSheet(){if(Object.keys(PEND).length&&confirm('Đã chọn cân nhưng CHƯA LƯU.\nOK = lưu món này · Huỷ = đóng không lưu'))savePend();PEND={};closeSheet()}
+function savePend(){Object.keys(PEND).sort(function(a,b){return(PENDT[a]||0)-(PENDT[b]||0)}).forEach(function(n){if(cur&&cur[n])receive(cur[n],+n,PEND[n],PENDT[n])});PEND={};PENDT={}}
+function dongSheet(){if(Object.keys(PEND).length&&confirm('Đã chọn cân nhưng CHƯA LƯU.\nOK = lưu món này · Huỷ = đóng không lưu'))savePend();PEND={};PENDT={};closeSheet()}
 $('mask').onclick=dongSheet;$('sclose').onclick=dongSheet;$('snext').onclick=function(){savePend();closeSheet();openCam()};
 
 function actions(it,n){var a=$('a'+n);
@@ -201,18 +198,19 @@ function actions(it,n){var a=$('a'+n);
   var k=b.textContent;if(b.dataset.o){k=prompt('Cân nặng (kg), vd 1,2');if(!k)return;k=k.replace('.',',')}
   Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(x){x.classList.remove('on')});b.classList.add('on');
   var sl=+(($('q'+n)||{}).textContent)||1,jp=it.c==='JP',base=jp?it.p-(it.sh||0):it.p,fee=kgNum(k)*(jp?170000:D.rate);$('t'+n).innerHTML='<div class="total">Giá '+vnd(base)+(jp?' (đã bỏ ship NCC)':'')+' + cân '+k+'kg ('+vnd(fee)+')<br>TỔNG: <b>'+vnd(base+fee)+'</b>'+(sl>1?'<br>÷ '+sl+' áo = <b>'+vnd((base+fee)/sl)+'</b> / áo':'')+'</div>';
-  PEND[n]=k;$('snext').textContent='💾 Lưu & quét tiếp'}})}   // chọn cân chưa lưu: bấm 'Lưu & quét tiếp' mới lưu
+  PEND[n]=k;if(!PENDT[n])PENDT[n]=Date.now();$('snext').textContent='💾 Lưu & quét tiếp'}})}   // chọn cân chưa lưu: bấm 'Lưu & quét tiếp' mới lưu
 
 /* ---- ghi nhận: chạy nền, không bắt chờ ---- */
-function receive(it,n,kg){var b=$('b'+n);if(b.dataset.busy)return;var sl=+(($('q'+n)||{}).textContent)||1;b.dataset.busy=1;
+var RCV=0,RCVt=0;   // số món đang ghi ngày nhận (chưa có phản hồi) -> chờ xong mới cấp số, để số đúng thứ tự bấm nhận
+function receive(it,n,kg,t0){var b=$('b'+n);if(b.dataset.busy)return;var sl=+(($('q'+n)||{}).textContent)||1,tt=t0||Date.now();b.dataset.busy=1;RCV++;RCVt=tt;
  hidden[key(it)]=Date.now();ls('hidden',hidden);b.classList.add('done');render();
  var a=$('a'+n);if(it.c==='US')a.innerHTML='<div class="total" style="background:#dcfce7">⏳ Đang ghi vào file…</div>';
- google.script.run.withSuccessHandler(function(r){b.dataset.busy='';
+ google.script.run.withSuccessHandler(function(r){b.dataset.busy='';RCV=Math.max(0,RCV-1);
    if(it.c==='US')a.innerHTML='<div class="total" style="background:#dcfce7">✅ Đã nhận '+r.date+' · dòng '+r.row+'</div>';
    else a.insertAdjacentHTML('beforeend','<div class="total" style="background:#dcfce7">✅ Đã ghi '+kg+'kg + ngày '+r.date+' · dòng '+r.row+'</div>');
    a.querySelectorAll('.kgs button').forEach(function(x){x.disabled=true});
-   recvAdd(it,r,kg,sl);qAdd(it,r.row,kg,sl);if(r.warn)toast('⚠ Đã ghi ngày nhận nhưng chưa vào File Sapo: '+r.warn,'err');else toast('✅ Đã nhận '+it.tr,'ok','Hoàn tác',function(){undo(it,r.row,kg)})})
- .withFailureHandler(function(e){b.dataset.busy='';delete hidden[key(it)];ls('hidden',hidden);b.classList.remove('done');render();beep(false);toast(e.message,'err');actions(it,n)})
+   recvAdd(it,r,kg,sl);qAdd(it,r.row,kg,sl,tt);if(r.warn)toast('⚠ Đã ghi ngày nhận nhưng chưa vào File Sapo: '+r.warn,'err');else toast('✅ Đã nhận '+it.tr,'ok','Hoàn tác',function(){undo(it,r.row,kg)})})
+ .withFailureHandler(function(e){b.dataset.busy='';RCV=Math.max(0,RCV-1);delete hidden[key(it)];ls('hidden',hidden);b.classList.remove('done');render();beep(false);toast(e.message,'err');actions(it,n)})
  .apiReceive(it,kg)}
 function undo(it,row,kg,cb){Q=Q.filter(function(x){return!(x.c===it.c&&x.tab===it.t&&x.row==row)});ls('hookQ',Q);
  google.script.run.withSuccessHandler(function(){delete hidden[key(it)];ls('hidden',hidden);recvDel(it,row);render();toast('Đã hoàn tác','');if(cb)cb()})
@@ -299,7 +297,7 @@ function recvDel(it,row){ls('recv',(ls('recv')||[]).filter(function(x){return x.
  if(SV&&SV[it.c]&&SV[it.c].items){SV[it.c].items=SV[it.c].items.filter(function(x){return!(x.t===it.t&&x.row==row)});ls('dangNhan',SV)}recvBar()}
 function loadSV(cb){if(svBusy||!CFG){if(cb)cb();return}svBusy=true;
  google.script.run.withSuccessHandler(function(r){svBusy=false;svT=Date.now();var o={};
-   ['KR','JP','US'].forEach(function(c){if(r&&r[c]&&!r[c].loiHT)o[c]=r[c];else if(SV&&SV[c])o[c]=SV[c]});SV=o;ls('dangNhan',SV);recvBar();if(cb)cb()})
+   ['KR','JP','US'].forEach(function(c){if(r&&r[c]&&!r[c].loiHT)o[c]=r[c];else if(SV&&SV[c])o[c]=SV[c]});SV=o;ls('dangNhan',SV);recvBar();render();if(cb)cb()})
   .withFailureHandler(function(){svBusy=false;if(cb)cb()}).apiDangNhan()}
 function dotTxt(){if(!SV)return'';return['KR','JP','US'].filter(function(c){return SV[c]&&SV[c].key&&SV[c].items&&SV[c].items.length}).map(function(c){return FL[c]+' '+(c==='US'?'kiện ':'đợt ')+SV[c].key}).join(' · ')}
 function sumTxt(a){var m=0,t=0,k=0;a.forEach(function(x){m+=x.sl||1;t+=x.p||0;k+=kgNum(x.kg)});return m+' món · '+tr(t)+(k?' · '+(Math.round(k*10)/10+'').replace('.',',')+'kg':'')}
@@ -329,9 +327,11 @@ function showList(){var all=recvAll().slice().sort(function(x,y){return ((x.stt|
  Array.prototype.forEach.call(document.querySelectorAll('.rx'),function(b){b.onclick=function(){var x=a[+b.dataset.i];
   if(confirm('Bỏ nhận món '+x.tr+' (tab '+x.t+' dòng '+x.row+')?\nXoá ngày nhận trên file NCC và bỏ khỏi File Sapo — mọi máy đều thấy.')){b.disabled=true;undo(x.it,x.row,x.kg,showList)}}})}
 $('rview').onclick=function(){showList();loadSV(function(){if(LISTOPEN)showList()})};
-setInterval(function(){if(!document.hidden&&CFG&&Date.now()-svT>(LISTOPEN?28000:180000))loadSV(function(){if(LISTOPEN)showList()})},10000);
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG&&Date.now()-svT>15000)loadSV(function(){if(LISTOPEN)showList()})});
+setInterval(function(){if(!document.hidden&&CFG&&Date.now()-svT>(LISTOPEN?20000:45000))loadSV(function(){if(LISTOPEN)showList()})},10000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG&&Date.now()-svT>5000)loadSV(function(){if(LISTOPEN)showList()})});
 if(CFG)setTimeout(function(){loadSV()},1500);
+// danh sách chờ nhận tự làm mới mỗi 2 phút (máy khác nhận thì máy này cũng mất món đó)
+var idxT=Date.now();setInterval(function(){if(!document.hidden&&CFG&&Date.now()-idxT>120000){idxT=Date.now();google.script.run.withSuccessHandler(setData).withFailureHandler(function(){}).apiIndex()}},15000);
 $('rfin').onclick=function(){if(filt==='ALL'){showList();loadSV(function(){if(LISTOPEN)showList()})}else finish(filt)};
 function finish(c){if(['KR','JP','US'].indexOf(c)<0)return;
  if(Q.some(function(x){return x.c===c})){showSheet('<div class="empty">⏳ Đang đưa món '+NM[c]+' vào File Sapo…</div>',true);qRunC(c,function(e){if(e)showSheet('<div class="empty" style="color:#dc2626">Chưa đưa được món vào File Sapo: '+esc(e.message)+'<br>Thử lại sau ít phút.</div>',true);else{closeSheet();finish(c)}});return}
@@ -372,15 +372,17 @@ function upSapo(b,c,k,force){b.disabled=true;b.textContent='⏳ Đang gửi…';
 recvBar();
 /* ---- hàng đợi: gom món vừa quét, gửi file NCC 1 lần (File Sapo vẽ lại 1 lần) -> quét không phải chờ ---- */
 var Q=ls('hookQ')||[],qT=null,qBusy=false;
-function qAdd(it,row,kg,sl){Q.push({c:it.c,tab:it.t,row:row,kg:kg||'',sl:sl||1});ls('hookQ',Q);qKick(2500)}
+function qAdd(it,row,kg,sl,tt){Q.push({c:it.c,tab:it.t,row:row,kg:kg||'',sl:sl||1,at:tt||Date.now()});Q.sort(function(x,y){return(x.at||0)-(y.at||0)});ls('hookQ',Q);qKick(2500)}
+// còn món đang ghi dở (bấm trước nhưng phản hồi chậm) thì chờ, tối đa 25 giây, để không cấp số cho món bấm sau trước
+function qWait(){return RCV>0&&Date.now()-RCVt<25000}
 function qKick(ms){clearTimeout(qT);qT=setTimeout(function(){qRun()},ms)}
-function qRun(cb){if(qBusy){setTimeout(function(){qRun(cb)},800);return}
+function qRun(cb){if(qBusy||qWait()){setTimeout(function(){qRun(cb)},800);return}
  if(!Q.length){if(cb)cb();return}
  var c=Q[0].c,ds=Q.filter(function(x){return x.c===c});qBusy=true;
  google.script.run.withSuccessHandler(function(){Q=Q.filter(function(x){return ds.indexOf(x)<0});ls('hookQ',Q);qBusy=false;if(Q.length)qRun(cb);else if(cb)cb()})
   .withFailureHandler(function(e){qBusy=false;toast('⚠ Chưa vào File Sapo ('+NM[c]+'): '+e.message+' — tự thử lại','err');qKick(15000);if(cb)cb(e)})
   .apiNhanLo(c,ds.map(function(x){return{tab:x.tab,row:x.row,kg:x.kg||'',sl:x.sl||1}}))}
-function qRunC(c,cb){if(qBusy){setTimeout(function(){qRunC(c,cb)},800);return}
+function qRunC(c,cb){if(qBusy||qWait()){setTimeout(function(){qRunC(c,cb)},800);return}
  var ds=Q.filter(function(x){return x.c===c});if(!ds.length){if(cb)cb();return}qBusy=true;
  google.script.run.withSuccessHandler(function(){Q=Q.filter(function(x){return ds.indexOf(x)<0});ls('hookQ',Q);qBusy=false;qRunC(c,cb)})
   .withFailureHandler(function(e){qBusy=false;qKick(15000);if(cb)cb(e)})
