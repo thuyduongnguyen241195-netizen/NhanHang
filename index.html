@@ -152,6 +152,7 @@ function tr(n){return(n/1e6).toFixed(1).replace('.',',')+'tr'}
 function renderDoi(){var ck=D.checks||{},rows='';   // chỉ tính hàng ĐÃ CÓ MÃ tracking (bỏ hàng chưa có mã)
  ['KR','JP','US'].forEach(function(c){var k=ck[c];if(!k)return;
   rows+='<div class="r">'+FL[c]+' <b>'+NM[c]+'</b>: có mã chưa nhận <b>'+tr(k.sum)+'</b> ('+k.n+' món)'+
+   (k.ntN?'<br><span style="color:#888">Đã chốt, NCC chưa ghi mã: '+tr(k.ntSum)+' ('+k.ntN+' món)</span>':'')+
    (k.odN?'<br><span style="color:#888">Quá hạn, NCC chịu: '+tr(k.odSum)+' ('+k.odN+' món)</span>':'')+'</div>'});
  $('doi').innerHTML=rows?'<details class="doi"><summary>📦 Hàng có mã đang chờ nhận ▾</summary>'+rows+'</details>':''}
 // chỉ món ĐÃ CÓ MÃ; bỏ món đã nhận ở máy này (hidden) hoặc ở máy khác (có trong danh sách Đang nhận chung)
@@ -167,7 +168,7 @@ function render(){var p=pending(),cnt={ALL:p.length,KR:0,JP:0,US:0};p.forEach(fu
  Array.prototype.forEach.call(document.querySelectorAll('.chip:not(.hist)'),function(b){b.onclick=function(){filt=b.dataset.c;render();recvBar()}});
  $('hist').onclick=showHist;
  var q=dig($('q').value),arr=p.filter(function(i){return(filt==='ALL'||i.c===filt)&&(!q||i.d.indexOf(q)>=0)});
- if(!arr.length){$('list').innerHTML='<div class="empty">'+(q?'Không có món nào khớp':'Không còn món chờ nhận 🎉')+'</div>';return}
+ if(!arr.length){var kc=filt!=='ALL'&&D.checks&&D.checks[filt];$('list').innerHTML='<div class="empty">'+(q?'Không có món nào khớp':kc&&kc.ntN?NM[filt]+': chưa có món nào có mã vận đơn.<br><span style="font-size:14px">'+kc.ntN+' món ('+tr(kc.ntSum)+') đã chốt nhưng NCC chưa ghi mã — có mã sẽ tự hiện ở đây.</span>':'Không còn món chờ nhận 🎉')+'</div>';return}
  $('list').innerHTML=arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+(i.tr?esc(i.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
  Array.prototype.forEach.call(document.querySelectorAll('.card'),function(c){c.onclick=function(){openSheet([arr[c.dataset.n]],arr[c.dataset.n].tr||'Chưa có mã')}})}
 $('q').oninput=render;
@@ -482,7 +483,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-13c';
+var VER='2026-12-13d';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
