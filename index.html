@@ -88,6 +88,7 @@ header{padding-top:max(12px,env(safe-area-inset-top))}
 .hb{flex:none;font-size:12px;font-weight:700;border-radius:8px;padding:4px 8px}.hb.g{background:#dcfce7;color:#166534}.hb.y{background:#fef9c3;color:#854d0e}.hb.r{background:#fee2e2;color:#991b1b}
 .tk.hi.no{border-left:5px solid #dc2626}.tk.hi.ok{border-left:5px solid #16a34a}.tk.hi.wait{border-left:5px solid #eab308}
 .chip.hist{background:#0003}
+.tk.hi{cursor:pointer}.rl.dm{align-items:center;justify-content:flex-start;gap:10px}.rl.dm .stt{min-width:84px;height:84px;font-size:40px}.rl.dm .ph{width:110px;height:110px}
 .hbtn{border:0;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:700;background:#16a34a;color:#fff}.hbtn.off{background:#f3f4f6;color:#6b7280}
 </style></head><body>
 <header>
@@ -123,7 +124,7 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
@@ -426,12 +427,13 @@ function drawHist(){var all=HD,err=HERR;
    '<div class="small" style="color:#666;margin:-4px 2px 10px">'+(chua?'<b style="color:#dc2626">'+chua+' đợt chưa up Sapo</b>':'<b style="color:#16a34a">Tất cả đã up Sapo ✓</b>')+' · chung mọi máy'+(err.length?' · <span style="color:#dc2626">⚠ chưa tải được '+err.join(', ')+'</span>':'')+'</div>';
   if(!all.length)h+='<div class="empty">Chưa có đợt nhận nào</div>';
   all.forEach(function(x){var badge=x.tt==='ok'?'<span class="hb g">✓ Đã up Sapo</span>':x.tt==='wait'?'<span class="hb y">⏳ Đang chờ up</span>':'<span class="hb r">✗ Chưa up Sapo</span>';
-   h+='<div class="tk hi '+x.tt+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+FL[x.c]+' '+esc(x.ten)+'</h3>'+badge+'</div>'+
-    '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+
+   h+='<div class="tk hi '+x.tt+'" data-d="'+all.indexOf(x)+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+FL[x.c]+' '+esc(x.ten)+'</h3>'+badge+'</div>'+
+    '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+(x.link?'<div class="small" style="color:#2563eb;margin-top:4px;font-weight:600">👆 Bấm để xem danh sách món</div>':'')+
     (x.up&&x.tt!=='no'?'<div class="small" style="color:#666;margin-top:4px">'+esc(x.up)+'</div>':'<div class="small" style="color:#888;margin-top:4px">'+esc(x.st)+'</div>')+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+(x.link?'<a class="lnk" target="_blank" href="'+esc(x.link)+'">Mở File Sapo ↗</a>':'<span></span>')+
     (x.link?(x.tt==='ok'?'<button class="hbtn off" data-h="'+all.indexOf(x)+'">↩ Bỏ đánh dấu</button>':'<button class="hbtn" data-h="'+all.indexOf(x)+'">✓ Đã up Sapo</button>'):'')+'</div></div>'});
   showSheet(h,true);
+  Array.prototype.forEach.call(document.querySelectorAll('.tk.hi'),function(c){c.onclick=function(e){if(e.target.closest('button,a'))return;var x=all[+c.dataset.d];if(x&&x.link)showDot(x)}});
   Array.prototype.forEach.call(document.querySelectorAll('.hbtn'),function(b){b.onclick=function(){var x=all[+b.dataset.h],val=x.tt!=='ok';
    if(!val&&!confirm('Bỏ đánh dấu "đã up Sapo" cho '+x.ten+'?'))return;
    b.disabled=true;b.textContent='⏳ Đang lưu…';
@@ -464,8 +466,23 @@ function showShare(){if(!CFG){toast('Máy này chưa kết nối','err');return}
   $('cpy').onclick=function(){navigator.clipboard.writeText(shareLink()).then(function(){toast('Đã sao chép link','ok')})}}
  if(window.qrcode)draw();else{var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=draw;sc.onerror=function(){toast('Không tải được bộ tạo QR','err')};document.head.appendChild(sc)}}
 $('share').onclick=showShare;
+
+/* ---- danh sách món của 1 đợt đã nhận: STT to + ảnh ---- */
+function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+esc(x.ten)+'…</div>',true);
+ google.script.run.withSuccessHandler(function(ds){ds=(ds||[]).slice().sort(function(a,b){return a.stt-b.stt});
+   var h='<button class="btn gray" id="hback" style="margin:0 0 10px;padding:10px">‹ Quay lại Lịch sử</button>'+
+    '<div class="sh-h"><span>'+FL[x.c]+' '+esc(x.ten)+'</span><span>'+ds.length+' món</span></div>'+
+    '<div class="small" style="margin:-4px 2px 10px">'+(x.tt==='ok'?'<b style="color:#16a34a">✓ Đã up Sapo</b>':'<b style="color:#dc2626">✗ Chưa up Sapo</b>')+'</div>';
+   if(!ds.length)h+='<div class="empty">File chưa có món nào</div>';
+   ds.forEach(function(d){var img=d.img||(IMG&&IMG[d.l])||'';
+    h+='<div class="rl dm"><span class="stt">'+d.stt+'</span>'+
+     (img?'<img class="ph" loading="lazy" referrerpolicy="no-referrer" src="'+esc(img)+'" onerror="this.style.visibility=\'hidden\'">':'<span class="ph" style="display:flex;align-items:center;justify-content:center;color:#9ca3af;font-size:12px">chưa có ảnh</span>')+
+     '<span style="flex:1;min-width:0"><b>'+esc(d.ma)+'</b>'+(d.l?'<br><a class="lk" target="_blank" href="'+esc(d.l)+'">Link ↗</a>':'')+'</span></div>'});
+   showSheet(h,true);$('hback').onclick=drawHist})
+  .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
+  .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-13b';
+var VER='2026-12-13c';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
