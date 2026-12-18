@@ -129,7 +129,7 @@ var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
 var PEND={},PENDT={};   // PENDT: giờ chọn cân (Hàn/Nhật) = giờ nhận món
-var D={items:[],rate:135000},filt='ALL',hidden={},scanner=null,camOn=false,useFile=false,lastCode='',lastT=0,toastT;
+var D={items:[],rate:165000},filt='ALL',hidden={},scanner=null,camOn=false,useFile=false,lastCode='',lastT=0,toastT;
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function dig(s){return String(s||'').replace(/\D/g,'')}
@@ -340,16 +340,36 @@ if(CFG)setTimeout(function(){loadSV()},1500);
 // danh sách chờ nhận tự làm mới mỗi 2 phút (máy khác nhận thì máy này cũng mất món đó)
 var idxT=Date.now();setInterval(function(){if(!document.hidden&&CFG&&Date.now()-idxT>120000){idxT=Date.now();google.script.run.withSuccessHandler(setData).withFailureHandler(function(){}).apiIndex()}},15000);
 $('rfin').onclick=function(){if(filt==='ALL'){showList();loadSV(function(){if(LISTOPEN)showList()})}else finish(filt)};
-function finish(c){if(['KR','JP','US'].indexOf(c)<0)return;
- if(Q.some(function(x){return x.c===c})){showSheet('<div class="empty">⏳ Đang đưa món '+NM[c]+' vào File Sapo…</div>',true);qRunC(c,function(e){if(e)showSheet('<div class="empty" style="color:#dc2626">Chưa đưa được món vào File Sapo: '+esc(e.message)+'<br>Thử lại sau ít phút.</div>',true);else{closeSheet();finish(c)}});return}
- if(!finish.ok){showSheet('<div class="empty">⏳ Đang lấy danh sách chung…</div>',true);loadSV(function(){finish.ok=1;finish(c);finish.ok=0});return}
+/* ---- Hàn: trước khi chốt hiện TỔNG KG của đợt, hỏi đã khớp cân ghi trên bao bì chưa ---- */
+function kgTxt(n){return(Math.round(n*100)/100+'').replace('.',',')}
+function hoiCan(c,a,d){var kg=0,thieu=0;a.forEach(function(x){var k=kgNum(x.kg);kg+=k;if(!k)thieu++});kg=Math.round(kg*100)/100;
+ var h='<div class="sh-h"><span>'+FL[c]+' Chốt hàng '+NM[c]+(d?' · '+esc(d):'')+'</span><span>'+sumTxt(a).split(' · ')[0]+'</span></div>'+
+  '<div class="tk" style="text-align:center"><div style="color:#666">Tổng cân hàng về đợt này</div><div style="font-size:44px;font-weight:800;color:#ee4d2d;line-height:1.25">'+kgTxt(kg)+' kg</div>'+
+  '<div style="color:#444">Tiền cân bay: '+kgTxt(kg)+' × '+vnd(D.rate)+' = <b>'+vnd(kg*D.rate)+'</b></div></div>'+
+  (thieu?'<div class="tk" style="background:#fee2e2;color:#991b1b;font-size:15px">⚠ Còn '+thieu+' món chưa chọn cân, tổng kg đang thiếu. Nên quay lại chọn cân trước khi chốt.</div>':'')+
+  '<div style="font-weight:700;font-size:17px;margin:14px 2px 6px">Đã khớp cân ghi trên bao bì chưa?</div>'+
+  '<button class="btn green" id="ckok">✅ Đã khớp — chốt đợt</button><button class="btn gray" id="ckno">⚠ Chưa khớp</button><div id="cklech"></div>'+
+  '<button class="btn gray" id="ckback">‹ Quay lại danh sách món</button>';
+ showSheet(h,true);
+ $('ckback').onclick=function(){showList()};
+ $('ckok').onclick=function(){if(thieu&&!confirm('Còn '+thieu+' món chưa chọn cân. Vẫn chốt?'))return;finish(c,{ok:true,kg:kg})};
+ $('ckno').onclick=function(){$('cklech').innerHTML='<div class="tk"><div style="font-weight:600">Cân ghi trên bao bì (kg)</div><input id="ckbao" class="kin" type="text" inputmode="decimal" autocomplete="off" placeholder="vd 30,5"><div id="ckhs" style="margin:8px 2px;color:#444">App đang tính '+kgTxt(kg)+' kg</div><button class="btn" id="ckvan">Vẫn chốt và ghi lại phần lệch</button></div>';
+  var i=$('ckbao');i.focus();i.oninput=function(){var b=kgNum(i.value),l=Math.round((b-kg)*100)/100;$('ckhs').innerHTML=b?(l?'Bao bì '+(l>0?'nhiều hơn':'ít hơn')+' app <b style="color:#dc2626">'+kgTxt(Math.abs(l))+' kg</b>'+' ('+vnd(Math.abs(l)*D.rate)+')':'<b style="color:#16a34a">Khớp rồi ✓</b>'):'App đang tính '+kgTxt(kg)+' kg'};
+  $('ckvan').onclick=function(){var b=kgNum(i.value);if(!b){toast('Nhập cân ghi trên bao bì','err');i.focus();return}
+   if(thieu&&!confirm('Còn '+thieu+' món chưa chọn cân. Vẫn chốt?'))return;finish(c,{ok:Math.abs(b-kg)<0.005,kg:kg,bao:b})}}}
+function finish(c,can){if(['KR','JP','US'].indexOf(c)<0)return;
+ if(Q.some(function(x){return x.c===c})){showSheet('<div class="empty">⏳ Đang đưa món '+NM[c]+' vào File Sapo…</div>',true);qRunC(c,function(e){if(e)showSheet('<div class="empty" style="color:#dc2626">Chưa đưa được món vào File Sapo: '+esc(e.message)+'<br>Thử lại sau ít phút.</div>',true);else{closeSheet();finish(c,can)}});return}
+ if(!finish.ok){showSheet('<div class="empty">⏳ Đang lấy danh sách chung…</div>',true);loadSV(function(){finish.ok=1;finish(c,can);finish.ok=0});return}
  var a=recvAll().filter(function(x){return x.c===c}),cs=[c];
  if(!a.length){closeSheet();toast('Chưa có món '+NM[c]+' nào đang nhận','err');return}
  var d=SV&&SV[c]&&SV[c].key?(c==='US'?'kiện ':'đợt ')+SV[c].key:'';
- if(!confirm('Chốt ĐÃ NHẬN TOÀN BỘ hàng '+NM[c]+(d?' ('+d+')':'')+'?\n'+sumTxt(a)+'\nChỉ kết thúc '+NM[c]+' — các nước khác vẫn nhận tiếp bình thường.\nLần quét '+NM[c]+' sau mở đợt / File Sapo mới.'+(c==='US'?'\nKiện Mỹ sẽ được tick "Đã nhận đủ" và chia tiền cân.':'')))return;
+ if(c==='KR'){var kgN=Math.round(a.reduce(function(s,x){return s+kgNum(x.kg)},0)*100)/100;
+  if(can&&Math.abs(kgN-can.kg)>=0.005){toast('Máy khác vừa đổi cân/món, kiểm tra lại tổng kg','err');can=null}   // tổng kg đã đổi từ lúc hỏi
+  if(!can){hoiCan(c,a,d);return}}
+ if(c!=='KR'&&!confirm('Chốt ĐÃ NHẬN TOÀN BỘ hàng '+NM[c]+(d?' ('+d+')':'')+'?\n'+sumTxt(a)+'\nChỉ kết thúc '+NM[c]+' — các nước khác vẫn nhận tiếp bình thường.\nLần quét '+NM[c]+' sau mở đợt / File Sapo mới.'+(c==='US'?'\nKiện Mỹ sẽ được tick "Đã nhận đủ" và chia tiền cân.':'')))return;
  showSheet('<div class="empty">⏳ Đang chốt '+NM[c]+' và cập nhật File Sapo…</div>',true);
- google.script.run.withSuccessHandler(function(res){var o={};o[c]=res[c];if(res[c]&&!res[c].loiHT&&SV)SV[c]={key:'',items:[]};ls('dangNhan',SV);ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();renderSum(o,a)}).withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">'+esc(e.message)+'</div>',true)}).apiChot(cs)}
-function renderSum(res,a){var cs=Object.keys(res),tongM=0,tongT=0;
+ google.script.run.withSuccessHandler(function(res){var o={};o[c]=res[c];if(res[c]&&!res[c].loiHT&&SV)SV[c]={key:'',items:[]};ls('dangNhan',SV);ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();renderSum(o,a,can)}).withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">'+esc(e.message)+'</div>',true)}).apiChot(cs,can?{KR:can}:null)}
+function renderSum(res,a,can){var cs=Object.keys(res),tongM=0,tongT=0;
  var h='<div class="sh-h"><span>Tổng kết nhận hàng '+cs.map(function(c){return FL[c]+' '+NM[c]}).join(' ')+'</span><span>'+new Date().toLocaleDateString('vi-VN')+'</span></div>';
  cs.forEach(function(c){var r=res[c]||{},nApp=a.filter(function(x){return x.c===c}).reduce(function(s,x){return s+(x.sl||1)},0);
   h+='<div class="tk"><h3>'+FL[c]+' '+NM[c]+(r.ten?' · '+esc(r.ten):'')+'</h3>';
@@ -357,6 +377,7 @@ function renderSum(res,a){var cs=Object.keys(res),tongM=0,tongT=0;
   if(!r.co){h+='<div class="st y">Chưa có File Sapo'+(r.choKien?' — '+r.choKien+' món chờ NCC ghi "CÂN HÀNG VỀ"':'')+'</div></div>';return}
   tongM+=r.soMon;tongT+=r.tong;
   h+='<div class="ln"><span>Đã nhận đợt này (số áo)</span><b>'+nApp+' món</b></div><div class="ln"><span>Trong File Sapo</span><b>'+r.soMon+' món</b></div>'+
+   (c==='KR'&&can?'<div class="ln"><span>Tổng cân</span><b>'+kgTxt(can.kg)+' kg '+(can.ok?'<span style="color:#16a34a">✓ khớp bao bì</span>':'<span style="color:#dc2626">⚠ bao bì '+kgTxt(can.bao)+' kg</span>')+'</b></div><div class="ln"><span>Tiền cân bay (đã cộng vào giá + nợ phí bay)</span><b>'+vnd(can.kg*D.rate)+'</b></div>':'')+
    (r.tienCan?'<div class="ln"><span>Tiền cân (đã chia vào giá)</span><b>'+vnd(r.tienCan)+'</b></div>':'')+
    '<div class="ln"><span>Tổng giá vốn</span><b class="price">'+vnd(r.tong)+'</b></div>'+
    (r.choKien?'<div class="st y">'+r.choKien+' món Mỹ chưa có kiện (chờ NCC ghi "CÂN HÀNG VỀ")</div>':'')+
@@ -408,14 +429,14 @@ function csv(t){var R=[],r=[],f='',q=false;for(var i=0;i<t.length;i++){var ch=t[
  if(f||r.length){r.push(f);R.push(r)}return R}
 function dNum(s,yDef){var m=String(s||'').match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);if(!m)return 0;var y=m[3]?+m[3]:yDef;if(y<100)y+=2000;
  var t=Date.UTC(y,+m[2]-1,+m[1]);if(!m[3]&&t>Date.now()+864e5*20)t=Date.UTC(y-1,+m[2]-1,+m[1]);return t}
-function histOne(c){return fetch('https://docs.google.com/spreadsheets/d/'+NCC[c]+'/gviz/tq?tqx=out:csv&headers=1&sheet='+encodeURIComponent('Nhận hàng')+'&range=A1:K300')
+function histOne(c){return fetch('https://docs.google.com/spreadsheets/d/'+NCC[c]+'/gviz/tq?tqx=out:csv&headers=1&sheet='+encodeURIComponent('Nhận hàng')+'&range=A1:L300')
  .then(function(r){if(!r.ok)throw new Error(r.status);return r.text()}).then(function(t){var rows=csv(t).slice(1),y=new Date().getFullYear(),out=[];
   rows.forEach(function(v,i){if(!v||!v[8]&&!v[1])return;
    var us=c==='US',ten=us?(v[2]||v[0]):v[1],ngay=us?v[1]:v[0],sl=+dig(v[us?3:2])||0,up=String(v[9]||'').trim();
    if(!sl)return;   // đợt không còn món nào
    var k=String(v[10]||'').trim().toUpperCase(),daUp=k==='TRUE'||(!k&&/^✓/.test(up));   // cột K "Đã up Sapo" (ô tick) = chung app + sheet
    var tt=daUp?'ok':/(CHỜ|ĐANG|chờ|đang)/.test(up)?'wait':'no';
-   out.push({c:c,ten:ten,ngay:ngay,t:dNum(ngay,y),i:i,sl:sl,kg:us?'':v[3],tien:us?v[4]:'',st:v[7]||'',up:up,tt:tt,link:v[8]||''})});
+   out.push({c:c,ten:ten,ngay:ngay,t:dNum(ngay,y),i:i,sl:sl,kg:us?'':v[3],tien:us?v[4]:'',can:c==='KR'?String(v[11]||'').trim():'',st:v[7]||'',up:up,tt:tt,link:v[8]||''})});
   return out})}
 var HD=[],HERR=[];
 function showHist(){showSheet('<div class="empty">⏳ Đang tải lịch sử hàng đã nhận…</div>',true);
@@ -430,6 +451,7 @@ function drawHist(){var all=HD,err=HERR;
   all.forEach(function(x){var badge=x.tt==='ok'?'<span class="hb g">✓ Đã up Sapo</span>':x.tt==='wait'?'<span class="hb y">⏳ Đang chờ up</span>':'<span class="hb r">✗ Chưa up Sapo</span>';
    h+='<div class="tk hi '+x.tt+'" data-d="'+all.indexOf(x)+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+FL[x.c]+' '+esc(x.ten)+'</h3>'+badge+'</div>'+
     '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+(x.link?'<div class="small" style="color:#2563eb;margin-top:4px;font-weight:600">👆 Bấm để xem danh sách món</div>':'')+
+    (x.can?'<div class="small" style="margin-top:4px;font-weight:600;color:'+(/^✓/.test(x.can)?'#16a34a':'#dc2626')+'">'+esc(x.can)+'</div>':'')+
     (x.up&&x.tt!=='no'?'<div class="small" style="color:#666;margin-top:4px">'+esc(x.up)+'</div>':'<div class="small" style="color:#888;margin-top:4px">'+esc(x.st)+'</div>')+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+(x.link?'<a class="lnk" target="_blank" href="'+esc(x.link)+'">Mở File Sapo ↗</a>':'<span></span>')+
     (x.link?(x.tt==='ok'?'<button class="hbtn off" data-h="'+all.indexOf(x)+'">↩ Bỏ đánh dấu</button>':'<button class="hbtn" data-h="'+all.indexOf(x)+'">✓ Đã up Sapo</button>'):'')+'</div></div>'});
@@ -483,7 +505,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-13d';
+var VER='2026-12-18a';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
