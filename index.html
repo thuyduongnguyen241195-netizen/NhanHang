@@ -215,11 +215,7 @@ function actions(it,n){var a=$('a'+n);
  if(!$('qw'+n)){a.insertAdjacentHTML('beforebegin','<div class="qty" id="qw'+n+'">Số áo trong món này: <button data-d="-1">−</button><b id="q'+n+'">1</b><button data-d="1">+</button><span class="small" style="color:#888;width:100%">Lô nhiều áo: giá và cân chia đều cho từng áo trong File Sapo</span></div>');
   Array.prototype.forEach.call($('qw'+n).querySelectorAll('button'),function(b){b.onclick=function(){var q=$('q'+n);q.textContent=Math.max(1,Math.min(30,(+q.textContent)+(+b.dataset.d)))}})}
  if(it.c==='US'){a.innerHTML='<button class="btn green">✅ Đúng món này — NHẬN</button>';a.firstChild.onclick=function(){var L=loUS();if(L&&!L.dangMo&&L.cho.length){toast('Chọn lô hàng Mỹ trước khi nhận','err');closeSheet();filt='US';render();recvBar();return}receive(it,n,'')};return}
- if(it.c==='JP'&&kgNum(it.kg)>0&&kgNum(it.kg)<50){   // NCC đã ghi cân ở cột C: dùng luôn, không ghi đè
-  var gL=it.p-(it.sh||0),cN=it.sh||Math.round(kgNum(it.kg)*RJP);
-  a.innerHTML='<div class="total">NCC đã ghi cân <b>'+esc(it.kg)+'kg</b><br>Giá '+vnd(gL)+' + cân '+vnd(cN)+'<br>TỔNG: <b>'+vnd(gL+cN)+'</b></div><button class="btn green">✅ Đúng món này — NHẬN</button>';
-  a.querySelector('.btn').onclick=function(){receive(it,n,'')};return}
- a.innerHTML='<div style="margin-top:8px;font-weight:600">Chọn cân (kg):</div><div class="kgs">'+KGS.map(function(k){return'<button>'+k+'</button>'}).join('')+'<button data-o="1">Khác</button></div><div id="t'+n+'"></div>';
+ a.innerHTML='<div style="margin-top:8px;font-weight:600">Chọn cân (kg):'+(it.c==='JP'&&kgNum(it.kg)>0?' <span class="small" style="color:#888;font-weight:500">NCC ghi '+esc(it.kg)+'kg, app tính theo số chọn</span>':'')+'</div><div class="kgs">'+KGS.map(function(k){return'<button>'+k+'</button>'}).join('')+'<button data-o="1">Khác</button></div><div id="t'+n+'"></div>';
  Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(b){b.onclick=function(){
   var k=b.textContent;if(b.dataset.o){k=prompt('Cân nặng (kg), vd 1,2');if(!k)return;k=k.replace('.',',')}
   Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(x){x.classList.remove('on')});b.classList.add('on');
@@ -529,7 +525,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-18b';
+var VER='2026-12-18c';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
