@@ -124,10 +124,11 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS','apiMoKien','apiMoLai'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
+var RJP=165000;   // Nhật: đơn giá cân của NCC (cột N = cột C × 165.000)
 var PEND={},PENDT={};   // PENDT: giờ chọn cân (Hàn/Nhật) = giờ nhận món
 var D={items:[],rate:165000},filt='ALL',hidden={},scanner=null,camOn=false,useFile=false,lastCode='',lastT=0,toastT;
 function $(i){return document.getElementById(i)}
@@ -168,9 +169,23 @@ function render(){var p=pending(),cnt={ALL:p.length,KR:0,JP:0,US:0};p.forEach(fu
  Array.prototype.forEach.call(document.querySelectorAll('.chip:not(.hist)'),function(b){b.onclick=function(){filt=b.dataset.c;render();recvBar()}});
  $('hist').onclick=showHist;
  var q=dig($('q').value),arr=p.filter(function(i){return(filt==='ALL'||i.c===filt)&&(!q||i.d.indexOf(q)>=0)});
- if(!arr.length){var kc=filt!=='ALL'&&D.checks&&D.checks[filt];$('list').innerHTML='<div class="empty">'+(q?'Không có món nào khớp':kc&&kc.ntN?NM[filt]+': chưa có món nào có mã vận đơn.<br><span style="font-size:14px">'+kc.ntN+' món ('+tr(kc.ntSum)+') đã chốt nhưng NCC chưa ghi mã — có mã sẽ tự hiện ở đây.</span>':'Không còn món chờ nhận 🎉')+'</div>';return}
- $('list').innerHTML=arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+(i.tr?esc(i.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
+ var lo=filt==='US'&&!q?loHtml():'';
+ if(!arr.length){var kc=filt!=='ALL'&&D.checks&&D.checks[filt];$('list').innerHTML=lo+'<div class="empty">'+(q?'Không có món nào khớp':kc&&kc.ntN?NM[filt]+': chưa có món nào có mã vận đơn.<br><span style="font-size:14px">'+kc.ntN+' món ('+tr(kc.ntSum)+') đã chốt nhưng NCC chưa ghi mã — có mã sẽ tự hiện ở đây.</span>':'Không còn món chờ nhận 🎉')+'</div>';loBind();return}
+ $('list').innerHTML=lo+arr.slice(0,80).map(function(i,n){return'<div class="card" data-n="'+n+'"><img class="thumb" loading="lazy" referrerpolicy="no-referrer" src="'+esc(i.img)+'" onerror="this.style.visibility=\'hidden\'"><div class="info"><b>'+(i.tr?esc(i.tr):'<span style="color:#b45309">(chưa có mã)</span>')+'</b><span class="flag">'+FL[i.c]+' '+esc(i.t)+'</span> dòng '+i.r+(i.od?'<span class="odb">Quá hạn</span>':'')+'<br><span class="price">'+vnd(i.p)+'</span>'+(i.c!=='US'?' <span class="small">+ cân</span>':'')+'</div></div>'}).join('')+(arr.length>80?'<div class="more">… còn '+(arr.length-80)+' món, gõ số để lọc</div>':'');
+ loBind();
  Array.prototype.forEach.call(document.querySelectorAll('.card'),function(c){c.onclick=function(){openSheet([arr[c.dataset.n]],arr[c.dataset.n].tr||'Chưa có mã')}})}
+/* ---- MỸ: dòng lô hàng trên cùng. Bấm lô -> tạo File Sapo và bắt đầu nhận; "Đã nhận hết" -> tự chia tiền cân vào File Sapo ---- */
+function loUS(){return SV&&SV.US&&SV.US.lo||null}
+function loHtml(){var L=loUS();if(!L)return'';var h='';
+ if(L.dangMo)h+='<div class="tk" style="border-left:5px solid #16a34a"><b>📦 '+esc(L.dangMo.ten)+'</b> · về ngày '+esc(L.dangMo.ngay)+'<div class="small" style="color:#16a34a;font-weight:600;margin-top:4px">Đang nhận: '+L.dangMo.sl+' món · tiền cân cả lô '+vnd(L.dangMo.tienCan)+'</div><div class="small" style="color:#666">Nhận xong bấm «Đã nhận hết Mỹ» để chia tiền cân vào File Sapo</div></div>';
+ else if(L.cho.length)L.cho.slice(0,4).forEach(function(k){h+='<button class="btn" data-lo="'+esc(k.ten)+'" style="text-align:left;margin:0 0 10px">📦 '+esc(k.ten)+(k.ngay?' · về ngày '+esc(k.ngay):'')+'<div style="font-size:13px;font-weight:500;margin-top:3px">Tiền cân '+vnd(k.tienCan)+' · 👆 Bấm để bắt đầu nhận lô này</div></button>'});
+ else if(L.cuoi)h+='<div class="tk"><b>📦 '+esc(L.cuoi.ten)+'</b> · về ngày '+esc(L.cuoi.ngay)+'<div class="small" style="color:#666;margin-top:4px">✓ Đã nhận đủ '+L.cuoi.sl+' món · chưa có lô mới (NCC chưa ghi «CÂN HÀNG VỀ»)</div></div>';
+ return h}
+function loBind(){Array.prototype.forEach.call(document.querySelectorAll('[data-lo]'),function(b){b.onclick=function(){var ten=b.dataset.lo;
+  if(!confirm('Bắt đầu nhận lô '+ten+'?\nFile Sapo của lô sẽ được tạo ngay. Món Mỹ quét từ giờ sẽ vào lô này.'))return;
+  b.disabled=true;b.textContent='⏳ Đang mở lô '+ten+'…';
+  google.script.run.withSuccessHandler(function(r){toast((r&&r.msg)||'Đã mở lô '+ten,'ok');loadSV(function(){render()})})
+   .withFailureHandler(function(e){toast(e.message,'err');loadSV(function(){render()});render()}).apiMoKien(ten)}})}
 $('q').oninput=render;
 $('q').onkeydown=function(e){if(e.key==='Enter'){var v=$('q').value.trim();if(dig(v).length>=4)lookup(v)}};
 
@@ -199,21 +214,25 @@ $('mask').onclick=dongSheet;$('sclose').onclick=dongSheet;$('snext').onclick=fun
 function actions(it,n){var a=$('a'+n);
  if(!$('qw'+n)){a.insertAdjacentHTML('beforebegin','<div class="qty" id="qw'+n+'">Số áo trong món này: <button data-d="-1">−</button><b id="q'+n+'">1</b><button data-d="1">+</button><span class="small" style="color:#888;width:100%">Lô nhiều áo: giá và cân chia đều cho từng áo trong File Sapo</span></div>');
   Array.prototype.forEach.call($('qw'+n).querySelectorAll('button'),function(b){b.onclick=function(){var q=$('q'+n);q.textContent=Math.max(1,Math.min(30,(+q.textContent)+(+b.dataset.d)))}})}
- if(it.c==='US'){a.innerHTML='<button class="btn green">✅ Đúng món này — NHẬN</button>';a.firstChild.onclick=function(){receive(it,n,'')};return}
+ if(it.c==='US'){a.innerHTML='<button class="btn green">✅ Đúng món này — NHẬN</button>';a.firstChild.onclick=function(){var L=loUS();if(L&&!L.dangMo&&L.cho.length){toast('Chọn lô hàng Mỹ trước khi nhận','err');closeSheet();filt='US';render();recvBar();return}receive(it,n,'')};return}
+ if(it.c==='JP'&&kgNum(it.kg)>0&&kgNum(it.kg)<50){   // NCC đã ghi cân ở cột C: dùng luôn, không ghi đè
+  var gL=it.p-(it.sh||0),cN=it.sh||Math.round(kgNum(it.kg)*RJP);
+  a.innerHTML='<div class="total">NCC đã ghi cân <b>'+esc(it.kg)+'kg</b><br>Giá '+vnd(gL)+' + cân '+vnd(cN)+'<br>TỔNG: <b>'+vnd(gL+cN)+'</b></div><button class="btn green">✅ Đúng món này — NHẬN</button>';
+  a.querySelector('.btn').onclick=function(){receive(it,n,'')};return}
  a.innerHTML='<div style="margin-top:8px;font-weight:600">Chọn cân (kg):</div><div class="kgs">'+KGS.map(function(k){return'<button>'+k+'</button>'}).join('')+'<button data-o="1">Khác</button></div><div id="t'+n+'"></div>';
  Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(b){b.onclick=function(){
   var k=b.textContent;if(b.dataset.o){k=prompt('Cân nặng (kg), vd 1,2');if(!k)return;k=k.replace('.',',')}
   Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(x){x.classList.remove('on')});b.classList.add('on');
-  var sl=+(($('q'+n)||{}).textContent)||1,jp=it.c==='JP',base=jp?it.p-(it.sh||0):it.p,fee=kgNum(k)*(jp?170000:D.rate);$('t'+n).innerHTML='<div class="total">Giá '+vnd(base)+(jp?' (đã bỏ ship NCC)':'')+' + cân '+k+'kg ('+vnd(fee)+')<br>TỔNG: <b>'+vnd(base+fee)+'</b>'+(sl>1?'<br>÷ '+sl+' áo = <b>'+vnd((base+fee)/sl)+'</b> / áo':'')+'</div>';
+  var sl=+(($('q'+n)||{}).textContent)||1,jp=it.c==='JP',base=jp?it.p-(it.sh||0):it.p,fee=kgNum(k)*(jp?RJP:D.rate);$('t'+n).innerHTML='<div class="total">Giá '+vnd(base)+(jp?' (cột L)':'')+' + cân '+k+'kg ('+vnd(fee)+')<br>TỔNG: <b>'+vnd(base+fee)+'</b>'+(sl>1?'<br>÷ '+sl+' áo = <b>'+vnd((base+fee)/sl)+'</b> / áo':'')+'</div>';
   PEND[n]=k;if(!PENDT[n])PENDT[n]=Date.now();$('snext').textContent='💾 Lưu & quét tiếp'}})}   // chọn cân chưa lưu: bấm 'Lưu & quét tiếp' mới lưu
 
 /* ---- ghi nhận: chạy nền, không bắt chờ ---- */
 var RCV=0,RCVt=0;   // số món đang ghi ngày nhận (chưa có phản hồi) -> chờ xong mới cấp số, để số đúng thứ tự bấm nhận
 function receive(it,n,kg,t0){var b=$('b'+n);if(b.dataset.busy)return;var sl=+(($('q'+n)||{}).textContent)||1,tt=t0||Date.now();b.dataset.busy=1;RCV++;RCVt=tt;
  hidden[key(it)]=Date.now();ls('hidden',hidden);b.classList.add('done');render();
- var a=$('a'+n);if(it.c==='US')a.innerHTML='<div class="total" style="background:#dcfce7">⏳ Đang ghi vào file…</div>';
+ var a=$('a'+n);if(it.c==='US'||!kg)a.innerHTML='<div class="total" style="background:#dcfce7">⏳ Đang ghi vào file…</div>';
  google.script.run.withSuccessHandler(function(r){b.dataset.busy='';RCV=Math.max(0,RCV-1);
-   if(it.c==='US')a.innerHTML='<div class="total" style="background:#dcfce7">✅ Đã nhận '+r.date+' · dòng '+r.row+'</div>';
+   if(it.c==='US'||!kg)a.innerHTML='<div class="total" style="background:#dcfce7">✅ Đã nhận '+r.date+' · dòng '+r.row+'</div>';
    else a.insertAdjacentHTML('beforeend','<div class="total" style="background:#dcfce7">✅ Đã ghi '+kg+'kg + ngày '+r.date+' · dòng '+r.row+'</div>');
    a.querySelectorAll('.kgs button').forEach(function(x){x.disabled=true});
    recvAdd(it,r,kg,sl);qAdd(it,r.row,kg,sl,tt);if(r.warn)toast('⚠ Đã ghi ngày nhận nhưng chưa vào File Sapo: '+r.warn,'err');else toast('✅ Đã nhận '+it.tr,'ok','Hoàn tác',function(){undo(it,r.row,kg)})})
@@ -368,7 +387,7 @@ function finish(c,can){if(['KR','JP','US'].indexOf(c)<0)return;
   if(!can){hoiCan(c,a,d);return}}
  if(c!=='KR'&&!confirm('Chốt ĐÃ NHẬN TOÀN BỘ hàng '+NM[c]+(d?' ('+d+')':'')+'?\n'+sumTxt(a)+'\nChỉ kết thúc '+NM[c]+' — các nước khác vẫn nhận tiếp bình thường.\nLần quét '+NM[c]+' sau mở đợt / File Sapo mới.'+(c==='US'?'\nKiện Mỹ sẽ được tick "Đã nhận đủ" và chia tiền cân.':'')))return;
  showSheet('<div class="empty">⏳ Đang chốt '+NM[c]+' và cập nhật File Sapo…</div>',true);
- google.script.run.withSuccessHandler(function(res){var o={};o[c]=res[c];if(res[c]&&!res[c].loiHT&&SV)SV[c]={key:'',items:[]};ls('dangNhan',SV);ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();renderSum(o,a,can)}).withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">'+esc(e.message)+'</div>',true)}).apiChot(cs,can?{KR:can}:null)}
+ google.script.run.withSuccessHandler(function(res){var o={};o[c]=res[c];if(res[c]&&!res[c].loiHT&&SV)SV[c]={key:'',items:[]};ls('dangNhan',SV);ls('recv',(ls('recv')||[]).filter(function(x){return x.c!==c}));recvBar();render();renderSum(o,a,can);loadSV()}).withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">'+esc(e.message)+'</div>',true)}).apiChot(cs,can?{KR:can}:null)}
 function renderSum(res,a,can){var cs=Object.keys(res),tongM=0,tongT=0;
  var h='<div class="sh-h"><span>Tổng kết nhận hàng '+cs.map(function(c){return FL[c]+' '+NM[c]}).join(' ')+'</span><span>'+new Date().toLocaleDateString('vi-VN')+'</span></div>';
  cs.forEach(function(c){var r=res[c]||{},nApp=a.filter(function(x){return x.c===c}).reduce(function(s,x){return s+(x.sl||1)},0);
@@ -436,7 +455,8 @@ function histOne(c){return fetch('https://docs.google.com/spreadsheets/d/'+NCC[c
    if(!sl)return;   // đợt không còn món nào
    var k=String(v[10]||'').trim().toUpperCase(),daUp=k==='TRUE'||(!k&&/^✓/.test(up));   // cột K "Đã up Sapo" (ô tick) = chung app + sheet
    var tt=daUp?'ok':/(CHỜ|ĐANG|chờ|đang)/.test(up)?'wait':'no';
-   out.push({c:c,ten:ten,ngay:ngay,t:dNum(ngay,y),i:i,sl:sl,kg:us?'':v[3],tien:us?v[4]:'',can:c==='KR'?String(v[11]||'').trim():'',st:v[7]||'',up:up,tt:tt,link:v[8]||''})});
+   var khoa=us?String(v[0]||'').trim():String(ngay).trim(),du=us?String(v[6]).toUpperCase()==='TRUE':!(SV&&SV[c]&&SV[c].key===khoa);
+   out.push({c:c,key:khoa,du:du,ten:ten,ngay:ngay,t:dNum(ngay,y),i:i,sl:sl,kg:us?'':v[3],tien:us?v[4]:'',can:c==='KR'?String(v[11]||'').trim():'',st:v[7]||'',up:up,tt:tt,link:v[8]||''})});
   return out})}
 var HD=[],HERR=[];
 function showHist(){showSheet('<div class="empty">⏳ Đang tải lịch sử hàng đã nhận…</div>',true);
@@ -451,13 +471,17 @@ function drawHist(){var all=HD,err=HERR;
   all.forEach(function(x){var badge=x.tt==='ok'?'<span class="hb g">✓ Đã up Sapo</span>':x.tt==='wait'?'<span class="hb y">⏳ Đang chờ up</span>':'<span class="hb r">✗ Chưa up Sapo</span>';
    h+='<div class="tk hi '+x.tt+'" data-d="'+all.indexOf(x)+'"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+FL[x.c]+' '+esc(x.ten)+'</h3>'+badge+'</div>'+
     '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+(x.link?'<div class="small" style="color:#2563eb;margin-top:4px;font-weight:600">👆 Bấm để xem danh sách món</div>':'')+
+    '<div class="small" style="margin-top:4px;font-weight:600;color:'+(x.du?'#16a34a':'#b45309')+'">'+(x.du?'✓ Đã nhận đủ':'⏳ Đang nhận')+(x.du&&!x.up&&x.tt!=='ok'?' <button class="hbtn off" data-ml="'+all.indexOf(x)+'" style="margin-left:6px;padding:4px 10px">↩ Mở lại</button>':'')+'</div>'+
     (x.can?'<div class="small" style="margin-top:4px;font-weight:600;color:'+(/^✓/.test(x.can)?'#16a34a':'#dc2626')+'">'+esc(x.can)+'</div>':'')+
     (x.up&&x.tt!=='no'?'<div class="small" style="color:#666;margin-top:4px">'+esc(x.up)+'</div>':'<div class="small" style="color:#888;margin-top:4px">'+esc(x.st)+'</div>')+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+(x.link?'<a class="lnk" target="_blank" href="'+esc(x.link)+'">Mở File Sapo ↗</a>':'<span></span>')+
     (x.link?(x.tt==='ok'?'<button class="hbtn off" data-h="'+all.indexOf(x)+'">↩ Bỏ đánh dấu</button>':'<button class="hbtn" data-h="'+all.indexOf(x)+'">✓ Đã up Sapo</button>'):'')+'</div></div>'});
   showSheet(h,true);
   Array.prototype.forEach.call(document.querySelectorAll('.tk.hi'),function(c){c.onclick=function(e){if(e.target.closest('button,a'))return;var x=all[+c.dataset.d];if(x&&x.link)showDot(x)}});
-  Array.prototype.forEach.call(document.querySelectorAll('.hbtn'),function(b){b.onclick=function(){var x=all[+b.dataset.h],val=x.tt!=='ok';
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ml]'),function(b){b.onclick=function(){var x=all[+b.dataset.ml];
+   if(!confirm('Mở lại '+x.ten+' để nhận tiếp?\nÔ «Đã nhận đủ» trên sheet cũng tự bỏ tick.'))return;b.disabled=true;b.textContent='⏳…';
+   google.script.run.withSuccessHandler(function(r){toast((r&&r.msg)||'Đã mở lại','ok');loadSV(showHist)}).withFailureHandler(function(e){b.disabled=false;b.textContent='↩ Mở lại';toast(e.message,'err')}).apiMoLai(x.c,x.key)}});
+  Array.prototype.forEach.call(document.querySelectorAll('.hbtn[data-h]'),function(b){b.onclick=function(){var x=all[+b.dataset.h],val=x.tt!=='ok';
    if(!val&&!confirm('Bỏ đánh dấu "đã up Sapo" cho '+x.ten+'?'))return;
    b.disabled=true;b.textContent='⏳ Đang lưu…';
    google.script.run.withSuccessHandler(function(){x.tt=val?'ok':'no';if(val&&!/^✓/.test(x.up))x.up='✓ Đã đánh dấu up Sapo';drawHist();toast(val?'✓ Đã ghi "đã up Sapo" vào sheet NCC':'Đã bỏ đánh dấu','ok')})
@@ -505,7 +529,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-18a';
+var VER='2026-12-18b';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
