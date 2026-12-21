@@ -251,17 +251,66 @@ function onScan(t){if(!CFG||/[#&]c=/.test(t)){var c=parseCfg(t);if(c){stopLoop()
  stopLoop();lookup(t)}
 var stream=null,loopOn=false,busyDec=false,cv=document.createElement('canvas');
 var FMT=['Codabar','Code128','Code39','Code93','ITF'];
+/* ---- đọc mã USPS bị nhăn: đọc từng đoạn vạch Code128 trên nhiều đường quét, ghép lại, chỉ nhận khi khớp trọn 8 số cuối của 1 mã đang chờ ---- */
+var C128=('212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131').match(/.{6}/g).map(function(s){s=s.split('').map(Number);return[s[0]+s[1],s[1]+s[2],s[2]+s[3],s[3]+s[4],s[0]+s[2]+s[4]]}).slice(0,100);
+function nhanLine(p,prom){ // -> cạnh vạch (nửa mức giữa đỉnh sáng/tối liền kề)
+ var n=p.length,ex=[],lo=p[0],hi=p[0],li=0,hiI=0,dir=0,i;
+ for(i=1;i<n;i++){var v=p[i];
+  if(dir>=0){if(v>hi){hi=v;hiI=i}else if(hi-v>prom){ex.push([hiI,hi,1]);dir=-1;lo=v;li=i;continue}}
+  if(dir<=0){if(v<lo){lo=v;li=i}else if(v-lo>prom){ex.push([li,lo,0]);dir=1;hi=v;hiI=i}}}
+ var e=[];
+ for(i=0;i+1<ex.length;i++){var a=ex[i],b=ex[i+1],m=(a[1]+b[1])/2,x=a[0];while(x<b[0]&&(a[2]?p[x+1]>m:p[x+1]<m))x++;
+  var d=p[x+1]-p[x];e.push([x+(d?(m-p[x])/d:0),a[2]])}   // a sáng -> cạnh vào vạch đen
+ return e}
+function nhanChars(e,maxErr){var out={};
+ for(var i=0;i+6<e.length;i++){if(!e[i][1])continue;
+  var W=e[i+6][0]-e[i][0],u=W/11;if(u<1.2)continue;
+  var r=[0,1,2,3,4,5].map(function(k){return(e[i+k+1][0]-e[i+k][0])/u});
+  var q=[r[0]+r[1],r[1]+r[2],r[2]+r[3],r[3]+r[4]],bk=r[0]+r[2]+r[4],b=-1,be=9,b2=9;
+  for(var c=0;c<100;c++){var s=C128[c],er=Math.abs(q[0]-s[0])+Math.abs(q[1]-s[1])+Math.abs(q[2]-s[2])+Math.abs(q[3]-s[3])+.35*Math.abs(bk-s[4]);if(er<be){b2=be;be=er;b=c}else if(er<b2)b2=er}
+  if(be<maxErr&&b2-be>.25)out[i]={c:b,u:u}}
+ return out}
+/* img: {data RGBA,width,height}; codes: mã 22 số đang chờ. bo: bộ gom phiếu giữ qua nhiều khung hình */
+function nhanDoc(img,codes,bo){
+ var w=img.width,h=img.height,d=img.data,g=new Float32Array(w*h),i;for(i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+ var S=[-.12,-.08,-.05,-.025,0,.025,.05,.08,.12],step=Math.max(3,Math.round(h/90)),p=new Float32Array(w);
+ S.forEach(function(k){for(var y0=2;y0<h-2;y0+=step){
+  for(var x=0;x<w;x++){var y=Math.round(y0+k*(x-w/2));if(y<1)y=1;if(y>h-2)y=h-2;p[x]=(g[(y-1)*w+x]+g[y*w+x]*2+g[(y+1)*w+x])/4}
+  var e=nhanLine(p,14);if(e.length<20)continue;var ch=nhanChars(e,1.5);
+  for(var s in ch){s=+s;if(ch[s-6]&&Math.abs(ch[s-6].u/ch[s].u-1)<.3)continue;
+   var a=[ch[s].c],j=s;while(ch[j+6]&&Math.abs(ch[j+6].u/ch[j].u-1)<.3){j+=6;a.push(ch[j].c)}
+   if(a.length<3)continue;
+   var t=a.map(function(c){return(c<10?'0':'')+c}).join('');bo.f[t]=(bo.f[t]||0)+1}}});
+ var kq=[];
+ codes.forEach(function(c){var v=[0,0,0,0,0,0,0,0,0,0,0];
+  for(var t in bo.f)for(var L=t.length;L>=6;L-=2){var hit=false;for(var o=0;o+L<=t.length;o+=2){var at=c.indexOf(t.substr(o,L));while(at>=0&&at%2)at=c.indexOf(t.substr(o,L),at+1);
+    if(at>=0){for(var z=at/2;z<(at+L)/2;z++)v[z]+=bo.f[t];hit=true}}if(hit)break}
+  kq.push({c:c,m:Math.min(v[7],v[8],v[9],v[10]),v:v})});
+ kq.sort(function(a,b){return b.m-a.m});
+ if(kq[0]&&kq[0].m>=3&&(!kq[1]||kq[0].m>=3*(kq[1].m||1)))return kq[0].c;
+ bo.top=kq.slice(0,3);return null}
+/* chạy ở luồng riêng để camera không bị giật; gom phiếu qua vài khung hình liên tiếp */
+var NW=null,NB=false,NT=0;
+function nhanWk(){if(NW===null){try{
+  var src='var C128='+JSON.stringify(C128)+';'+nhanLine+nhanChars+nhanDoc+';var bo={f:{}},n=0,ph=-1;onmessage=function(e){var m=e.data;if(m.ph!==ph||++n>4){ph=m.ph;n=0;bo={f:{}}}var r=null;try{r=nhanDoc(m.img,m.codes,bo)}catch(x){}postMessage({ph:m.ph,r:r})}';
+  NW=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  NW.onmessage=function(e){NB=false;NT=Date.now();if(e.data.r&&loopOn&&e.data.ph===NPH)onScan(e.data.r)};NW.onerror=function(){NW=false;NB=false}}catch(x){NW=false}}
+ return NW}
+var NPH=0;
+function nhanTry(img){if(NB||!CFG||Date.now()-NT<250||!nhanWk())return;
+ var cs=pending().filter(function(i){return i.c==='US'&&/^\d{22}$/.test(i.d)}).map(function(i){return i.d}).filter(function(x,i,a){return a.indexOf(x)===i});
+ if(!cs.length)return;NB=true;NW.postMessage({ph:NPH,img:img,codes:cs})}
 function tick(){if(!loopOn)return;var v=$('vid');
  if(v.videoWidth&&!busyDec&&window.ZXingWASM){busyDec=true;
   var w=v.videoWidth,h=v.videoHeight,ch=Math.round(h*.5);cv.width=w;cv.height=ch;
   var x=cv.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,Math.round((h-ch)/2),w,ch,0,0,w,ch);
-  ZXingWASM.readBarcodes(x.getImageData(0,0,w,ch),{formats:CFG?FMT:FMT.concat('QRCode'),tryHarder:true,maxNumberOfSymbols:4}).then(function(r){busyDec=false;
+  var fr=x.getImageData(0,0,w,ch);ZXingWASM.readBarcodes(fr,{formats:CFG?FMT:FMT.concat('QRCode'),tryHarder:true,maxNumberOfSymbols:4}).then(function(r){busyDec=false;
    var codes=r.filter(function(b){return b.isValid!==false}).map(function(b){return b.text});
-   if(codes.length&&loopOn)onScan(pickCode(codes)||codes[0])}).catch(function(){busyDec=false})}
+   if(codes.length&&loopOn)onScan(pickCode(codes)||codes[0]);if(loopOn&&!codes.some(function(c){return matchOf(c).length}))nhanTry(fr)}).catch(function(){busyDec=false})}
  setTimeout(tick,60)}
 function openCam(){
  if(useFile){$('photo').click();return}
- $('cam').style.display='flex';
+ $('cam').style.display='flex';NPH++;
  $('camhint').innerHTML='<div class="skip" style="font-size:14px;min-height:18px;margin-bottom:6px;color:#fde68a"></div><input id="mq" inputmode="numeric" placeholder="Hoặc gõ số cuối rồi Enter">';
  $('mq').onkeydown=function(e){if(e.key==='Enter'&&dig(this.value).length>=4){stopLoop();lookup(this.value)}};
  if(stream&&stream.active){loopOn=true;tick();return}
@@ -525,7 +574,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-18c';
+var VER='2026-12-21a';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
