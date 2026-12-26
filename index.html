@@ -144,11 +144,17 @@ function toast(msg,cls,btn,fn){clearTimeout(toastT);var t=$('toast');t.className
 
 /* ---- dữ liệu ---- */
 function setData(json){D=JSON.parse(json);ls('kho',json);
- D.items.forEach(function(i){i.d=dig(i.tr)});
+ D.items.forEach(function(i){i.d=dig(i.tr)});locTong();
  var im=ls('imgMap')||{};D.items.forEach(function(i){if(i.img&&i.l)im[i.l]=i.img});var ik=Object.keys(im);if(ik.length>3000)ik.slice(0,ik.length-3000).forEach(function(k){delete im[k]});ls('imgMap',im);IMG=im;   // nhớ ảnh món chờ nhận -> danh sách đã nhận vẫn có ảnh
  var h=ls('hidden')||{},now=Date.now();Object.keys(h).forEach(function(k){if(now-h[k]>20*60000)delete h[k]});hidden=h;ls('hidden',hidden);
  var m=Math.round((Date.now()-D.updated)/60000);
  $('upd').textContent='Cập nhật '+(m<1?'vừa xong':m+' phút trước')+(D.errs&&D.errs.length?' · ⚠ '+D.errs.join('; '):'');renderDoi();render()}
+// Mỹ: NCC đặt ô TỔNG của cả tab ngay trong cột giá -> không tính là 1 món. Ô tổng nằm đúng dòng có link thì đánh dấu giá sai, không cho nhận với giá đó
+function locTong(){var k=D.checks&&D.checks.US,bo=0,n=0,tn=0;
+ D.items=D.items.filter(function(i){if(i.c!=='US'||!(i.p>15e6))return true;
+  if(!i.d||i.d.length<6){bo+=i.p;if(!i.l)n++}else tn+=i.p;
+  if(!i.l)return false;i.p=0;i.sai=1;return true});
+ if(k){if(bo){k.ntSum=Math.max(0,k.ntSum-bo);k.ntN=Math.max(0,k.ntN-n)}if(tn)k.sum=Math.max(0,k.sum-tn)}}
 function tr(n){return(n/1e6).toFixed(1).replace('.',',')+'tr'}
 function renderDoi(){var ck=D.checks||{},rows='';   // chỉ tính hàng ĐÃ CÓ MÃ tracking (bỏ hàng chưa có mã)
  ['KR','JP','US'].forEach(function(c){var k=ck[c];if(!k)return;
@@ -214,7 +220,7 @@ $('mask').onclick=dongSheet;$('sclose').onclick=dongSheet;$('snext').onclick=fun
 function actions(it,n){var a=$('a'+n);
  if(!$('qw'+n)){a.insertAdjacentHTML('beforebegin','<div class="qty" id="qw'+n+'">Số áo trong món này: <button data-d="-1">−</button><b id="q'+n+'">1</b><button data-d="1">+</button><span class="small" style="color:#888;width:100%">Lô nhiều áo: giá và cân chia đều cho từng áo trong File Sapo</span></div>');
   Array.prototype.forEach.call($('qw'+n).querySelectorAll('button'),function(b){b.onclick=function(){var q=$('q'+n);q.textContent=Math.max(1,Math.min(30,(+q.textContent)+(+b.dataset.d)))}})}
- if(it.c==='US'){a.innerHTML='<button class="btn green">✅ Đúng món này — NHẬN</button>';a.firstChild.onclick=function(){var L=loUS();if(L&&!L.dangMo&&L.cho.length){toast('Chọn lô hàng Mỹ trước khi nhận','err');closeSheet();filt='US';render();recvBar();return}receive(it,n,'')};return}
+ if(it.c==='US'){a.innerHTML='<button class="btn green">✅ Đúng món này — NHẬN</button>';a.firstChild.onclick=function(){if(it.sai){beep(false);toast('File NCC ghi nhầm số tổng vào giá món này (dòng '+it.r+'). Báo chị Dương nhờ NCC sửa giá rồi mới nhận','err');return}var L=loUS();if(L&&!L.dangMo&&L.cho.length){toast('Chọn lô hàng Mỹ trước khi nhận','err');closeSheet();filt='US';render();recvBar();return}receive(it,n,'')};return}
  a.innerHTML='<div style="margin-top:8px;font-weight:600">Chọn cân (kg):'+(it.c==='JP'&&kgNum(it.kg)>0?' <span class="small" style="color:#888;font-weight:500">NCC ghi '+esc(it.kg)+'kg, app tính theo số chọn</span>':'')+'</div><div class="kgs">'+KGS.map(function(k){return'<button>'+k+'</button>'}).join('')+'<button data-o="1">Khác</button></div><div id="t'+n+'"></div>';
  Array.prototype.forEach.call(a.querySelectorAll('.kgs button'),function(b){b.onclick=function(){
   var k=b.textContent;if(b.dataset.o){k=prompt('Cân nặng (kg), vd 1,2');if(!k)return;k=k.replace('.',',')}
@@ -574,7 +580,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-21a';
+var VER='2026-12-26a';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
