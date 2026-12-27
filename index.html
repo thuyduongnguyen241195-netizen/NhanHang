@@ -124,7 +124,7 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS','apiMoKien','apiMoLai'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS','apiMoKien','apiMoLai','apiFileSapo'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
@@ -454,12 +454,19 @@ function renderSum(res,a,can){var cs=Object.keys(res),tongM=0,tongT=0;
    '<div class="st '+(r.san?'g':'y')+'">'+esc(r.tt)+'</div>';
   if(r.up)h+='<div class="st '+(/^✓/.test(r.up)?'g':/^⚠/.test(r.up)?'r':'y')+'">Sapo: '+esc(r.up)+'</div>';
   if(r.san&&!/^(✓|CHỜ|ĐANG)/.test(r.up))h+='<button class="btn" data-up="'+c+'" data-key="'+esc(r.key)+'">⚡ Up Sapo tự động</button>';
-  if(r.id)h+='<a class="btn blue" style="display:block;text-align:center;text-decoration:none" target="_blank" href="https://docs.google.com/spreadsheets/d/'+esc(r.id)+'/export?format=xlsx">📥 Tải file để tự up</a>';
+  if(r.id)h+='<button class="btn blue" data-tai="'+c+'" data-id="'+esc(r.id)+'">📥 Tải file để tự up</button><div id="t'+c+'"></div>';
   h+='<div id="u'+c+'"></div></div>'});
  h+='<div class="tk"><div class="ln"><span>Tổng cộng</span><b>'+tongM+' món · '+vnd(tongT)+'</b></div>'+
-  '<div class="small" style="color:#666;line-height:1.5;margin-top:6px">⚡ <b>Up tự động</b>: Claude up lên Sapo trong vòng 1 giờ (8h–22h), tự kiểm tra rồi báo kết quả.<br>📥 <b>Tự up ngay</b>: tải file → Sapo → Sản phẩm → Nhập file → Nhập file sản phẩm thường → chọn file.</div></div>';
+  '<div class="small" style="color:#666;line-height:1.5;margin-top:6px">⚡ <b>Up tự động</b>: Claude up lên Sapo trong vòng 1 giờ (8h–22h), tự kiểm tra rồi báo kết quả.<br>📥 <b>Tự up ngay</b>: tải file (chỉ tải được khi đủ ảnh) → Sapo → Sản phẩm → Nhập file → Nhập file sản phẩm thường → chọn file.</div></div>';
  showSheet(h,true);
- Array.prototype.forEach.call(document.querySelectorAll('[data-up]'),function(b){b.onclick=function(){upSapo(b,b.dataset.up,b.dataset.key,false)}})}
+ Array.prototype.forEach.call(document.querySelectorAll('[data-up]'),function(b){b.onclick=function(){upSapo(b,b.dataset.up,b.dataset.key,false)}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-tai]'),function(b){b.onclick=function(){taiFile(b,b.dataset.tai,b.dataset.id)}})}
+// chỉ cho tải khi MỌI món đã có ảnh: máy chủ tự điền ảnh thiếu rồi kiểm từng dòng
+function taiFile(b,c,id){var t=$('t'+c);b.disabled=true;b.textContent='⏳ Đang kiểm ảnh…';t.innerHTML='';
+ google.script.run.withSuccessHandler(function(r){b.disabled=false;b.textContent='📥 Tải file để tự up';
+   if(r.thieu.length){t.innerHTML='<div class="st r"><b>⛔ Chưa cho tải: '+r.thieu.length+'/'+r.so+' món chưa có ảnh</b><br>'+r.thieu.slice(0,15).map(esc).join(', ')+(r.thieu.length>15?'…':'')+'<br>Đợi 10 phút rồi bấm lại. Vẫn thiếu thì <a target="_blank" href="'+esc(r.file)+'">mở File Sapo</a>, dán link ảnh vào cột "Ảnh đại diện" của món đó.</div>';return}
+   t.innerHTML='<div class="st g">✓ Đủ ảnh '+r.so+'/'+r.so+' món — đang tải file</div>';location.href='https://docs.google.com/spreadsheets/d/'+id+'/export?format=xlsx'})
+ .withFailureHandler(function(e){b.disabled=false;b.textContent='📥 Tải file để tự up';toast(e.message,'err')}).apiFileSapo(c,id)}
 function upSapo(b,c,k,force){b.disabled=true;b.textContent='⏳ Đang gửi…';
  google.script.run.withSuccessHandler(function(r){var u=$('u'+c);
    if(r&&r.loi){b.disabled=false;b.textContent='⚡ Up Sapo tự động';
@@ -580,7 +587,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-27a';
+var VER='2026-12-27b';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
