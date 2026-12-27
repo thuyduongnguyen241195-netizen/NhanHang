@@ -291,6 +291,9 @@ $('xong').onclick=function(){tat();var C=choDoan(),F=null,Q=KHO&&soKhop();
    luu();ve();$('bao').innerHTML=ok?'<b>Đã điền '+ok+' ảnh.</b>'+(tr.length?' Ảnh '+tr.join(', ')+' trùng mã đã có, mở ra xem lại.':'')+(choDoan().length?' Còn '+choDoan().length+' ảnh, bấm vào ảnh để gõ tay.':''):'Chưa thấy dòng nào dạng 1 = N1012-82-040'}}
  $('xoa').onclick=function(){var b=this;function xong(){xoaMay();luuMay();ve();$('moi').textContent=CFG?'Đã bắt đầu đợt kiểm mới':'';dongBang()}if(!b.dataset.a){b.dataset.a=1;b.textContent=CFG?'Bấm lần nữa: danh sách và ảnh trên MỌI máy sẽ về 0':'Bấm lần nữa để xoá cả danh sách và ảnh';return}if(!CFG)return xong();b.disabled=true;b.textContent='Đang mở đợt mới…';goi({fn:'dotMoi',dot:S.dot}).then(function(o){S.dot=o.dot;xong();dongBo()},function(){b.disabled=false;b.textContent='Mất mạng, bấm để thử lại'})}};
 taiAnh();(function(){var c=docLink(location.hash);if(!c)try{c=JSON.parse(localStorage.getItem('kkcfg'))}catch(e){}if(c&&c.api)datCfg(c)})();
+/* tự lên bản mới: hỏi thẳng máy chủ, không dùng bản điện thoại đang nhớ */
+var PB=10;function banMoi(){if(chay||$('kq').style.display==='flex')return;fetch('kiemkho.html?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/var PB=(\d+);/),k='len'+(m&&m[1]);if(!m||+m[1]<=PB||chay||$('kq').style.display==='flex'||sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);luuMay();location.replace(location.pathname+'?v='+m[1]+location.hash)}).catch(function(){})}
+banMoi();document.addEventListener('visibilitychange',function(){if(!document.hidden)banMoi()});
 ve();batDau();
 setInterval(function(){if(document.hidden||!CFG)return;dongBo();if(Date.now()-tonLuc>3e5){tonLuc=Date.now();layTon()}},9000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG){dongBo();layTon()}});
