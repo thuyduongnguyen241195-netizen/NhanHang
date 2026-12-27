@@ -124,7 +124,7 @@ function call(fn,args){if(!CFG)return Promise.reject(new Error('Chưa kết nố
  return fetch(CFG.api,{method:'POST',body:JSON.stringify({fn:fn,args:args,k:CFG.k})})
   .then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);return j.result})}
 function mkRun(ok,fail){var o={withSuccessHandler:function(f){return mkRun(f,fail)},withFailureHandler:function(f){return mkRun(ok,f)}};
- ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS','apiMoKien','apiMoLai','apiFileSapo'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
+ ['apiIndex','apiRefresh','apiReceive','apiUndo','apiTongKet','apiChot','apiUpSapo','apiNhanLo','apiDangNhan','apiXoaDS','apiDaUp','apiDotDS','apiMoKien','apiMoLai','apiFileSapo','apiGhiCan'].forEach(function(n){o[n]=function(){call(n,[].slice.call(arguments)).then(ok||function(){},fail||function(e){toast(e.message,'err')})}});return o}
 var google={script:{run:mkRun()}};
 var FL={KR:'🇰🇷',JP:'🇯🇵',US:'🇺🇸'},NM={KR:'Hàn',JP:'Nhật',US:'Mỹ'};
 var KGS=['0,2','0,3','0,4','0,5','0,6','0,7','0,8','0,9','1'];
@@ -445,6 +445,7 @@ function renderSum(res,a,can){var cs=Object.keys(res),tongM=0,tongT=0;
  var h='<div class="sh-h"><span>Tổng kết nhận hàng '+cs.map(function(c){return FL[c]+' '+NM[c]}).join(' ')+'</span><span>'+new Date().toLocaleDateString('vi-VN')+'</span></div>';
  cs.forEach(function(c){var r=res[c]||{},nApp=a.filter(function(x){return x.c===c}).reduce(function(s,x){return s+(x.sl||1)},0);
   h+='<div class="tk"><h3>'+FL[c]+' '+NM[c]+(r.ten?' · '+esc(r.ten):'')+'</h3>';
+  if(r.canLoi)h+='<div class="st r">⚠ Chưa lưu được cân bao bì ('+esc(r.canLoi)+'). Vào 🕘 Lịch sử để nhập lại.</div>';
   if(r.loiHT){h+='<div class="st r">'+esc(r.loiHT)+'</div></div>';return}
   if(!r.co){h+='<div class="st y">Chưa có File Sapo'+(r.choKien?' — '+r.choKien+' món chờ NCC ghi "CÂN HÀNG VỀ"':'')+'</div></div>';return}
   tongM+=r.soMon;tongT+=r.tong;
@@ -523,6 +524,19 @@ function showHist(){showSheet('<div class="empty">⏳ Đang tải lịch sử h�
  var cs=['KR','JP','US'],err=[];
  Promise.all(cs.map(function(c){return histOne(c).catch(function(e){err.push(NM[c]);return[]})})).then(function(rs){
   var lim=Date.now()-HDAYS*864e5;HD=[].concat.apply([],rs).filter(function(x){return!x.t||x.t>=lim}).sort(function(a,b){return(b.t-a.t)||(a.c<b.c?-1:1)});HERR=err;drawHist()})}
+/* Hàn: nhập bù / sửa cân ghi trên bao bì cho đợt đã chốt (từ T12/2026; T11 đã chốt số với NCC) */
+function canBao(x){return x.c==='KR'&&x.du&&x.t>=Date.UTC(2026,11,1)}
+function canThieu(x){return canBao(x)&&!x.can&&x.t>=Date.UTC(2026,11,27)}
+function nhapBao(x){var kg=kgNum(x.kg),cu=(x.can.match(/bao bì\s*([\d.,]+)/)||[])[1]||'';
+ showSheet('<div class="sh-h"><span>⚖ Cân bao bì · '+esc(x.ten)+'</span></div><div class="tk" style="text-align:center"><div style="color:#666">Tổng cân các món</div><div style="font-size:40px;font-weight:800;color:#ee4d2d">'+kgTxt(kg)+' kg</div></div>'+
+  '<div class="tk"><div style="font-weight:700;font-size:17px">Cân ghi trên bao bì (kg)</div><input id="nbao" class="kin" type="text" inputmode="decimal" autocomplete="off" placeholder="vd 43,5" value="'+esc(cu)+'"><div id="nbhs" style="margin:8px 2px;font-size:15px;color:#444">Cộng cân của tất cả bao/thùng trong đợt này</div></div>'+
+  '<button class="btn green" id="nbok">✅ Lưu cân bao bì</button><button class="btn gray" id="nbback">‹ Quay lại lịch sử</button>',true);
+ var i=$('nbao');$('nbback').onclick=drawHist;
+ i.oninput=function(){var b=kgNum(i.value),l=Math.round((b-kg)*100)/100;$('nbhs').innerHTML=!b?'Cộng cân của tất cả bao/thùng trong đợt này':!l?'<b style="color:#16a34a">Khớp ✓</b>':'Chênh lệch <b style="color:#dc2626">'+(l>0?'+':'−')+kgTxt(Math.abs(l))+' kg</b> = <b>'+(l<0?'−':'')+vnd(Math.abs(l)*D.rate)+'</b> → Chi phí bán hàng'};if(cu)i.oninput();
+ $('nbok').onclick=function(){var b=kgNum(i.value),l=b-kg,n=this;if(!b){toast('Nhập cân ghi trên bao bì','err');i.focus();return}
+  if((l<-0.005||l>kg*0.2)&&!confirm('Bao bì '+kgTxt(b)+'kg, tổng cân món '+kgTxt(kg)+'kg: '+(l<0?'bao bì NHẸ hơn':'chênh hơn 20%')+'.\nĐã gõ đúng chưa? OK = lưu.'))return;
+  n.disabled=true;n.textContent='⏳ Đang lưu…';
+  google.script.run.withSuccessHandler(function(t){x.can=t;toast('✅ Đã lưu cân bao bì','ok');drawHist()}).withFailureHandler(function(e){n.disabled=false;n.textContent='✅ Lưu cân bao bì';toast(e.message,'err')}).apiGhiCan(x.c,x.key,b)}}
 function drawHist(){var all=HD,err=HERR;
   var chua=all.filter(function(x){return x.tt!=='ok'}).length;HCNT=chua;ls('histCnt',chua);render();
   var h='<div class="sh-h"><span>🕘 Lịch sử hàng đã nhận</span><span>'+HDAYS+' ngày gần đây</span></div>'+
@@ -533,11 +547,13 @@ function drawHist(){var all=HD,err=HERR;
     '<div class="ln"><span>'+(x.c==='US'?'Kiện về ':'Ngày về ')+esc(x.ngay)+'</span><b>'+x.sl+' món'+(x.kg?' · '+esc(x.kg)+'kg':'')+(x.tien?' · cân '+esc(x.tien)+'đ':'')+'</b></div>'+(x.link?'<div class="small" style="color:#2563eb;margin-top:4px;font-weight:600">👆 Bấm để xem danh sách món</div>':'')+
     '<div class="small" style="margin-top:4px;font-weight:600;color:'+(x.du?'#16a34a':'#b45309')+'">'+(x.du?'✓ Đã nhận đủ':'⏳ Đang nhận')+(x.du&&!x.up&&x.tt!=='ok'?' <button class="hbtn off" data-ml="'+all.indexOf(x)+'" style="margin-left:6px;padding:4px 10px">↩ Mở lại</button>':'')+'</div>'+
     (x.can?'<div class="small" style="margin-top:4px;font-weight:600;color:'+(/^✓/.test(x.can)?'#16a34a':'#dc2626')+'">'+esc(x.can)+'</div>':'')+
+    (canBao(x)?'<button class="hbtn'+(canThieu(x)?'" style="background:#dc2626;':' off" style="')+'margin-top:6px" data-nb="'+all.indexOf(x)+'">'+(x.can?'✎ Sửa cân bao bì':(canThieu(x)?'⚠ Chưa có cân bao bì · bấm để nhập':'⚖ Nhập cân bao bì'))+'</button>':'')+
     (x.up&&x.tt!=='no'?'<div class="small" style="color:#666;margin-top:4px">'+esc(x.up)+'</div>':'<div class="small" style="color:#888;margin-top:4px">'+esc(x.st)+'</div>')+
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+(x.link?'<a class="lnk" target="_blank" href="'+esc(x.link)+'">Mở File Sapo ↗</a>':'<span></span>')+
     (x.link?(x.tt==='ok'?'<button class="hbtn off" data-h="'+all.indexOf(x)+'">↩ Bỏ đánh dấu</button>':'<button class="hbtn" data-h="'+all.indexOf(x)+'">✓ Đã up Sapo</button>'):'')+'</div></div>'});
   showSheet(h,true);
   Array.prototype.forEach.call(document.querySelectorAll('.tk.hi'),function(c){c.onclick=function(e){if(e.target.closest('button,a'))return;var x=all[+c.dataset.d];if(x&&x.link)showDot(x)}});
+  Array.prototype.forEach.call(document.querySelectorAll('[data-nb]'),function(b){b.onclick=function(){nhapBao(all[+b.dataset.nb])}});
   Array.prototype.forEach.call(document.querySelectorAll('[data-ml]'),function(b){b.onclick=function(){var x=all[+b.dataset.ml];
    if(!confirm('Mở lại '+x.ten+' để nhận tiếp?\nÔ «Đã nhận đủ» trên sheet cũng tự bỏ tick.'))return;b.disabled=true;b.textContent='⏳…';
    google.script.run.withSuccessHandler(function(r){toast((r&&r.msg)||'Đã mở lại','ok');loadSV(showHist)}).withFailureHandler(function(e){b.disabled=false;b.textContent='↩ Mở lại';toast(e.message,'err')}).apiMoLai(x.c,x.key)}});
@@ -589,7 +605,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-27c';
+var VER='2026-12-27d';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
