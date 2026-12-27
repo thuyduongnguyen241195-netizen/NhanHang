@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kiểm kho">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#111827"><title>Kiểm kho – quét thử 2</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#111827"><title>Kiểm kho</title>
 <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
@@ -21,14 +21,20 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 .d{display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:8px 8px 8px 12px;margin-bottom:6px;font-size:17px;font-weight:600}
 .d i{flex:1;font-style:normal;word-break:break-all}.d small{display:block;font-weight:400;color:#92400e;font-size:13px}
 .d button{width:44px;height:44px;border:0;border-radius:10px;background:#f3f4f6;font-size:20px}.d em{font-style:normal;min-width:22px;text-align:center}
+#chup{background:#fde2d8!important;color:#b93214!important}
+#anh{display:flex;gap:8px;overflow-x:auto;padding:0 14px;flex:none}#anh:not(:empty){padding-bottom:10px}
+#anh button{flex:none;width:120px;padding:0;border:2px solid #fca78f;border-radius:10px;background:#fff;overflow:hidden;font-size:13px;font-weight:600;color:#b93214;text-align:left}
+#anh button.ok{border-color:#86d3a4;color:#166534}#anh img,#anh .x{display:block;width:100%;height:74px;object-fit:cover;background:#ddd}#anh span{display:block;padding:5px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#moi button{min-height:40px;margin-left:8px;padding:0 14px;border:0;border-radius:10px;background:#fef3c7;font-size:16px;font-weight:700;color:#92400e}
+#kq textarea,#kq input{width:100%;font-size:18px;padding:12px;border:1px solid #ccc;border-radius:12px}#kq img{width:100%;border-radius:12px}#kq p{margin:0}#kq button:disabled{opacity:.45}
 #xong{position:fixed;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));min-height:54px;border:0;border-radius:14px;background:#111827;color:#fff;font-size:18px;font-weight:700}
 #kq{position:fixed;inset:0;background:#fff;padding:max(24px,env(safe-area-inset-top)) 18px 24px;display:none;flex-direction:column;gap:12px;overflow:auto;z-index:5;font-size:17px;line-height:1.5}
 #kq h2{margin:0}#kq .p{background:#ee4d2d;color:#fff}
 </style></head><body>
 <div id="cam"><video id="vid" playsinline muted></video><div id="khung"></div><div id="nhac">Đưa cả mã vạch vào khung, nghiêng cũng được. Mờ thì lùi ra xa</div><button id="mo">📷 Bắt đầu quét</button></div>
 <div class="so"><b id="n">0</b><span>món đã quét<span id="moi"></span></span></div>
-<div class="nut"><button id="hong">Tem không đọc được: <span id="h">0</span></button><button id="tay">⌨ Gõ mã tay</button></div>
-<div id="ds"></div><button id="xong">Xong, xem kết quả</button><div id="kq"></div>
+<div class="nut"><button id="chup">📸 Chụp tem này</button><button id="tay">⌨ Gõ mã tay</button></div>
+<div id="anh"></div><div id="ds"></div><button id="xong">Xong, xem kết quả</button><div id="kq"></div>
 <script id="bo">
 /* đọc Code128 in lỗi nét: đo bề rộng từng vạch trên nhiều đường quét, tìm chuỗi hợp lệ (chữ hoa, số, gạch) có số kiểm tra đúng và khớp nhất */
 var P128='212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131211412211214211232'.match(/.{6}/g).map(function(s){return s.split('').map(Number)});
@@ -58,6 +64,7 @@ function giai128(W){/* W: danh sách bề rộng đã chuẩn hoá, 6*(n+2)+7 v�
  var R=[];S.forEach(function(a,k){a.forEach(function(x){R.push([x[0]+C[n][k>>1],x[1]])})});R.sort(function(a,b){return a[0]-b[0]});
  return R.length?{t:R[0][1],c:R[0][0]/(n+1),h:(R[1]?R[1][0]-R[0][0]:9),t2:R[1]&&R[1][1],n:n}:null}
 /* hướng vạch: gộp hướng đổi sáng tối của các ô nhỏ có nhiều vạch song song */
+var MAU=/^(?:[A-Z]{0,4}-?\d{4}-\d{1,3}(?:-\d{1,4})?|[A-Z]{1,4}-?\d{3,4})$/;
 function huong128(g,w,h,T){var L=[],B=new Float32Array(90),i;
  for(var y=2;y+T<h-2;y+=T)for(var x=2;x+T<w-2;x+=T){var a=0,b=0,c=0;for(var v=y;v<y+T;v+=2)for(var u=x;u<x+T;u+=2){var p=v*w+u,gx=g[p+1]-g[p-1],gy=g[p+w]-g[p-w];a+=gx*gx;b+=gy*gy;c+=gx*gy}
   var E=a+b;if(E<T*T*62)continue;var co=Math.sqrt((a-b)*(a-b)+4*c*c)/E;if(co<.7)continue;var t=.5*Math.atan2(2*c,a-b);L.push([x+T/2,y+T/2,t,E*co]);var k=((Math.round(t*90/Math.PI)%90)+90)%90;for(i=-2;i<=2;i++)B[(k+i+90)%90]+=(3-Math.abs(i))*Math.sqrt(E)}
@@ -94,24 +101,47 @@ if(typeof module!=='undefined')module.exports={doc128:doc128};
 
 </script>
 <script>
-var $=function(i){return document.getElementById(i)},K='kiemkho_thu2',S={ds:[],h:0,ms:0};try{S=JSON.parse(localStorage.getItem(K))||S}catch(e){}
+var $=function(i){return document.getElementById(i)},K='kiemkho3',S={ds:[],anh:[],ms:0};try{S=JSON.parse(localStorage.getItem(K))||S}catch(e){}
 function luu(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
 function tong(){return S.ds.reduce(function(a,x){return a+x.sl},0)}
-function ve(){$('n').textContent=tong();$('h').textContent=S.h;
- $('ds').innerHTML=S.ds.slice().reverse().map(function(x){var i=S.ds.indexOf(x);return'<div class="d"><i>'+esc(x.m)+(x.k==='sua'?' <small>tem in lỗi, đã tự sửa</small>':x.k==='tay'?' <small>gõ tay</small>':'')+'</i><button data-t="'+i+'" aria-label="Bớt">−</button><em>'+x.sl+'</em><button data-c="'+i+'" aria-label="Thêm">+</button></div>'}).join('')}
+var GIU=40;/* chỉ vẽ 40 mã gần nhất cho nhẹ máy, dữ liệu vẫn giữ đủ */
+function ve(){$('n').textContent=tong();var n=S.ds.length,h='';
+ for(var i=n-1;i>=Math.max(0,n-GIU);i--){var x=S.ds[i];h+='<div class="d"><i>'+esc(x.m)+(x.k==='sua'?' <small>tem in lỗi, đã tự sửa</small>':x.k==='tay'?' <small>gõ tay</small>':x.k==='anh'?' <small>từ ảnh</small>':MAU.test(x.m)?'':' <small>mã lạ, kiểm tra lại</small>')+'</i><button data-t="'+i+'" aria-label="Bớt">−</button><em>'+x.sl+'</em><button data-c="'+i+'" aria-label="Thêm">+</button></div>'}
+ $('ds').innerHTML=h+(n>GIU?'<p style="text-align:center;color:#666">và '+(n-GIU)+' mã trước đó</p>':'');veAnh()}
+/* ---- ảnh tem không quét được: lưu trong máy ---- */
+var DB=null,HINH={};function kho(cb){if(DB)return cb(DB);var q=indexedDB.open('kiemkho',1);q.onupgradeneeded=function(){q.result.createObjectStore('anh')};q.onsuccess=function(){DB=q.result;cb(DB)};q.onerror=function(){cb(null)}}
+function ghiAnh(id,u,cb){HINH[id]=u;kho(function(d){if(!d)return cb(false);var t=d.transaction('anh','readwrite');t.objectStore('anh').put(u,id);t.oncomplete=function(){cb(true)};t.onerror=t.onabort=function(){cb(false)}})}
+function taiAnh(){kho(function(d){if(!d)return;S.anh.forEach(function(a){var q=d.transaction('anh').objectStore('anh').get(a.id);q.onsuccess=function(){if(q.result){HINH[a.id]=q.result;veAnh()}}})})}
+function xoaAnh(id){delete HINH[id];kho(function(d){if(d)d.transaction('anh','readwrite').objectStore('anh').delete(id)})}
+function choDoan(){return S.anh.filter(function(a){return!a.ma})}
+function veAnh(){$('anh').innerHTML=S.anh.slice().reverse().map(function(a){return'<button data-a="'+a.id+'" class="'+(a.ma?'ok':'')+'">'+(HINH[a.id]?'<img src="'+HINH[a.id]+'" alt="">':'<div class="x"></div>')+'<span>'+a.so+'. '+(a.ma?esc(a.ma):'chưa rõ mã')+'</span></button>'}).join('')}
+$('chup').onclick=function(){var v=$('vid');if(!st||!v.videoWidth){loi('Bấm Bắt đầu quét trước, rồi chụp');return}
+ var R=v.getBoundingClientRect(),q=$('khung').getBoundingClientRect(),s=Math.max(R.width/v.videoWidth,R.height/v.videoHeight),ox=(v.videoWidth-R.width/s)/2,oy=(v.videoHeight-R.height/s)/2,w=q.width/s,h=q.height/s,z=Math.min(1,1000/w),c=document.createElement('canvas');
+ c.width=Math.round(w*z);c.height=Math.round(h*z);c.getContext('2d').drawImage(v,ox+(q.left-R.left)/s,oy+(q.top-R.top)/s,w,h,0,0,c.width,c.height);
+ var so=S.anh.reduce(function(a,x){return Math.max(a,x.so)},0)+1,id='a'+Date.now();
+ ghiAnh(id,c.toDataURL('image/jpeg',.82),function(ok){if(!ok){delete HINH[id];$('moi').textContent='Chưa lưu được ảnh, bộ nhớ máy đầy?';bip(200,.3);return}
+  S.anh.push({id:id,so:so,ma:''});S.t=0;cuoiT=0;luu();ve();$('moi').textContent='📸 Đã lưu ảnh '+so;sang('ok');bip(900,.09)})};
+/* gắn mã cho 1 ảnh (Claude đoán hoặc gõ tay) */
+function gan(a,ma){ma=ma.trim().toUpperCase();if(a.ma){var i=S.ds.findIndex(function(x){return x.m===a.ma&&x.k==='anh'});if(i>=0&&--S.ds[i].sl<1)S.ds.splice(i,1)}a.ma=ma;if(!ma)return'';var o=S.ds.find(function(x){return x.m===ma});if(o){if(o.k==='anh'){o.sl++;return'trung'}a.trung=1;return'trung'}S.ds.push({m:ma,sl:1,k:'anh'});return'moi'}
+$('anh').onclick=function(e){var b=e.target.closest('button');if(!b)return;var a=S.anh.find(function(x){return x.id===b.dataset.a});if(!a)return;tat();
+ bang('<h2>Ảnh '+a.so+'</h2>'+(HINH[a.id]?'<img src="'+HINH[a.id]+'" alt="Ảnh tem">':'')+'<input id="go" autocapitalize="characters" autocomplete="off" placeholder="Gõ mã, vd N1012-82-040" value="'+esc(a.ma)+'"><button class="p" id="gok">Lưu mã</button><button id="dong">Quay lại</button><button id="bo">Xoá ảnh này</button>');
+ $('gok').onclick=function(){if($('go').value.trim().length<3)return;var k=gan(a,$('go').value);luu();ve();dongBang();$('moi').textContent=k==='trung'?'Mã này đã có: '+a.ma:'✓ '+a.ma};
+ $('bo').onclick=function(){if(!this.dataset.a){this.dataset.a=1;this.textContent='Bấm lần nữa để xoá';return}gan(a,'');S.anh=S.anh.filter(function(x){return x!==a});xoaAnh(a.id);luu();ve();dongBang()}};
+function bang(h){$('kq').innerHTML=h;$('kq').style.display='flex';$('kq').scrollTop=0;if($('dong'))$('dong').onclick=dongBang}
+function dongBang(){$('kq').style.display='none'}
 $('ds').onclick=function(e){var b=e.target.closest('button');if(!b)return;if(b.dataset.c)S.ds[+b.dataset.c].sl++;else{var x=S.ds[+b.dataset.t];if(--x.sl<1)S.ds.splice(+b.dataset.t,1)}luu();ve()};
 var AC=null;function bip(f,t){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume();var o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.25;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+t)}catch(e){}}
 var tk;function sang(c){$('khung').className=c;clearTimeout(tk);tk=setTimeout(function(){$('khung').className=''},450)}
 var cuoi='',cuoiT=0;
 function nhan(m,k){m=m.trim().toUpperCase();var now=Date.now(),x=S.ds.find(function(y){return y.m===m});
- if(x){if(m!==cuoi||now-cuoiT>2500){sang('cu');bip(420,.12);$('moi').textContent='Đã quét rồi: '+m}cuoi=m;cuoiT=now;return}
+ if(x){if(m!==cuoi||now-cuoiT>2500){sang('cu');bip(420,.12);$('moi').innerHTML='Đã quét rồi: '+esc(m)+' <button id="them1">+1 món</button>';$('them1').onclick=function(){x.sl++;luu();ve();$('moi').textContent='✓ '+m+' ×'+x.sl}}cuoi=m;cuoiT=now;return}
  /* chỉ tính thời gian giữa 2 món sát nhau, nghỉ lâu thì bỏ qua */
  if(cuoiT&&k!=='tay'){var d=now-(S.t||0);if(d<20000){S.ms+=d;S.nm=(S.nm||0)+1}}S.t=now;cuoi=m;cuoiT=now;
  S.ds.push({m:m,sl:1,k:k});luu();ve();$('moi').textContent='✓ '+m;sang('ok');bip(1250,.09);if(navigator.vibrate)navigator.vibrate(50)}
 /* bộ sửa lỗi in chạy luồng riêng để camera không giật; phải ra cùng 1 mã ở 2 khung hình mới nhận */
 var W=null,ban=false,cho='',choT=0;try{W=new Worker(URL.createObjectURL(new Blob([$('bo').textContent+';onmessage=function(e){var r=[];try{r=doc128(e.data)}catch(x){}postMessage(r.slice(0,2))}'],{type:'text/javascript'})));
- W.onmessage=function(e){ban=false;if(!chay)return;var r=e.data,a=r[0],b=r[1];if(!a||a.n<3||a.t.length<4||(b&&b.h>a.h*.4))return;
+ W.onmessage=function(e){ban=false;if(!chay)return;var r=e.data,a=r[0],b=r[1];if(!a||a.n<3||!MAU.test(a.t)||(b&&b.h>a.h*.4))return;
   if(a.t===cho&&Date.now()-choT<2500){nhan(a.t,'sua');cho=a.t;choT=Date.now()}else{cho=a.t;choT=Date.now()}};W.onerror=function(){ban=false}}catch(e){}
 var chay=false,st=null,doc=false,cv=document.createElement('canvas');
 function vong(){if(!chay)return;var v=$('vid');
@@ -132,14 +162,21 @@ function mo(){bip(1,.01);$('mo').style.display='none';if(!navigator.mediaDevices
 function loi(t){$('nhac').textContent=t;$('mo').style.display=''}
 function tat(){chay=false;if(st)st.getTracks().forEach(function(t){t.stop()});st=null;$('mo').style.display=''}
 $('mo').onclick=mo;document.addEventListener('visibilitychange',function(){if(document.hidden)tat()});
-$('hong').onclick=function(){S.h++;luu();ve()};
 $('tay').onclick=function(){tat();$('kq').innerHTML='<h2>Gõ mã trên tem</h2><input id="go" autocapitalize="characters" autocomplete="off" placeholder="vd N2212-15-071" style="font-size:20px;padding:14px;border:1px solid #ccc;border-radius:12px"><button class="p" id="gok">Thêm</button><button id="dong">Quay lại</button>';$('kq').style.display='flex';$('go').focus();
  $('gok').onclick=function(){var v=$('go').value.trim();if(v.length<3)return;nhan(v,'tay');$('kq').style.display='none'};$('dong').onclick=function(){$('kq').style.display='none'}};
-$('xong').onclick=function(){tat();var n=S.ds.length,s=S.ds.filter(function(x){return x.k==='sua'}).length,t=S.ds.filter(function(x){return x.k==='tay'}).length,g=S.nm?(S.ms/S.nm/1000).toFixed(1).replace('.',','):'?';
- var tx='Quét thử Kiểm kho lần 2: '+n+' mã, '+tong()+' món\nTrung bình '+g+' giây/món\nTem in lỗi tự sửa được: '+s+'\nTem không đọc được: '+S.h+'\nGõ tay: '+t+'\n\n'+S.ds.map(function(x){return x.m+(x.sl>1?' x'+x.sl:'')+(x.k==='sua'?' (sửa)':'')}).join('\n');
- $('kq').innerHTML='<h2>Kết quả quét thử lần 2</h2><div style="white-space:pre-wrap">'+esc(tx)+'</div><button class="p" id="chep">Sao chép gửi Claude</button><button id="dong">Quét tiếp</button><button id="xoa">Xoá hết, quét lại từ đầu</button>';$('kq').style.display='flex';
- $('chep').onclick=function(){var b=this;navigator.clipboard.writeText(tx).then(function(){b.textContent='Đã sao chép ✓'}).catch(function(){b.textContent='Chụp màn hình giúp nhé'})};
- $('dong').onclick=function(){$('kq').style.display='none'};
- $('xoa').onclick=function(){if(this.dataset.a){S={ds:[],h:0,ms:0};cuoi='';cuoiT=0;luu();ve();$('moi').textContent='';$('kq').style.display='none'}else{this.dataset.a=1;this.textContent='Bấm lần nữa để xoá'}}};
-ve();
+/* ghép ảnh chờ đoán: 8 tem 1 tấm, đánh số to */
+function ghep(cb){var L=choDoan().filter(function(a){return HINH[a.id]}),F=[],p=0;(function tam(){var G=L.slice(p,p+8);if(!G.length)return cb(F);p+=8;var W=800,H=520,c=document.createElement('canvas'),x=c.getContext('2d'),k=0;c.width=G.length>1?W*2:W;c.height=H*Math.ceil(G.length/2);x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  G.forEach(function(a,i){var m=new Image();m.onload=m.onerror=function(){if(m.width){var z=Math.min((W-12)/m.width,(H-12)/m.height),X=(i%2)*W+6,Y=Math.floor(i/2)*H+6;x.drawImage(m,X,Y,m.width*z,m.height*z);x.fillStyle='#ee4d2d';x.fillRect(X,Y,96,64);x.fillStyle='#fff';x.font='bold 46px sans-serif';x.textAlign='center';x.fillText(a.so,X+48,Y+49)}
+   if(++k===G.length)c.toBlob(function(b){F.push(new File([b],'tem-'+(F.length+1)+'.jpg',{type:'image/jpeg'}));tam()},'image/jpeg',.85)};m.src=HINH[a.id]})})()}
+function chuBao(){var C=choDoan(),g=S.nm?(S.ms/S.nm/1000).toFixed(1).replace('.',','):'?';
+ return'KIỂM KHO: '+S.ds.length+' mã, '+tong()+' món, '+C.length+' ảnh chưa rõ mã ('+g+' giây/món)\n'+(C.length?'Nhờ Claude xem ảnh tem số '+C.map(function(a){return a.so}).join(', ')+', đoán mã trong các mã còn thiếu, trả lời dạng "số = mã".\n':'')+'So với tồn kho giúp mình: khớp, thiếu, thừa.\n\n'+S.ds.map(function(x){return x.m+(x.sl>1?' x'+x.sl:'')}).join('\n')}
+$('xong').onclick=function(){tat();var C=choDoan(),F=null;
+ bang('<h2>Đã quét '+tong()+' món</h2><p>'+S.ds.length+' mã'+(C.length?', còn <b>'+C.length+' ảnh chưa rõ mã</b>':'')+'</p><button class="p" id="chep">1. Sao chép danh sách mã</button>'+(C.length?'<button class="p" id="gui" disabled>Đang ghép ảnh…</button><p style="color:#555">Gửi cả hai cho Claude. Claude trả lời xong thì dán vào đây:</p><textarea id="dan" rows="4" placeholder="1 = N1012-82-040"></textarea><button id="nhap">Điền mã vào ảnh</button><p id="bao"></p>':'')+'<button id="dong">Quét tiếp</button><button id="xoa">Xoá hết, kiểm lại từ đầu</button>');
+ $('chep').onclick=function(){var b=this;navigator.clipboard.writeText(chuBao()).then(function(){b.textContent='1. Đã sao chép ✓'}).catch(function(){b.textContent='Chưa sao chép được, bấm lại'})};
+ if(C.length){ghep(function(f){F=f;if($('gui')){$('gui').disabled=!f.length;$('gui').textContent='2. Gửi '+C.length+' ảnh tem ('+f.length+' tấm)'}});
+  $('gui').onclick=function(){if(!F)return;if(navigator.canShare&&navigator.canShare({files:F}))navigator.share({files:F}).catch(function(){});else F.forEach(function(f){var l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()})};
+  $('nhap').onclick=function(){var ok=0,tr=[],R=/(\d+)\s*(?:=|:|→|->)\s*\**\s*([A-Za-z]{0,4}-?\d{3,4}(?:-\d{1,4}){0,2})/g,m,t=$('dan').value;while(m=R.exec(t)){var a=S.anh.find(function(x){return x.so===+m[1]});if(!a||a.ma)continue;if(gan(a,m[2])==='trung')tr.push(a.so);ok++}
+   luu();ve();$('bao').innerHTML=ok?'<b>Đã điền '+ok+' ảnh.</b>'+(tr.length?' Ảnh '+tr.join(', ')+' trùng mã đã có, mở ra xem lại.':'')+(choDoan().length?' Còn '+choDoan().length+' ảnh, bấm vào ảnh để gõ tay.':''):'Chưa thấy dòng nào dạng 1 = N1012-82-040'}}
+ $('xoa').onclick=function(){if(this.dataset.a){S.anh.forEach(function(a){xoaAnh(a.id)});S={ds:[],anh:[],ms:0};cuoi='';cuoiT=0;luu();ve();$('moi').textContent='';dongBang()}else{this.dataset.a=1;this.textContent='Bấm lần nữa để xoá cả danh sách và ảnh'}}};
+taiAnh();ve();
 </script></body></html>
