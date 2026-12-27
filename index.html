@@ -410,23 +410,25 @@ if(CFG)setTimeout(function(){loadSV()},1500);
 // danh sách chờ nhận tự làm mới mỗi 2 phút (máy khác nhận thì máy này cũng mất món đó)
 var idxT=Date.now();setInterval(function(){if(!document.hidden&&CFG&&Date.now()-idxT>120000){idxT=Date.now();google.script.run.withSuccessHandler(setData).withFailureHandler(function(){}).apiIndex()}},15000);
 $('rfin').onclick=function(){if(filt==='ALL'){showList();loadSV(function(){if(LISTOPEN)showList()})}else finish(filt)};
-/* ---- Hàn: trước khi chốt hiện TỔNG KG của đợt, hỏi đã khớp cân ghi trên bao bì chưa ---- */
+/* ---- Hàn: trước khi chốt hiện TỔNG KG của đợt, nhân viên gõ cân ghi trên bao bì; phần chênh tự vào Chi phí bán hàng (Sổ Quỹ đọc cột L) ---- */
 function kgTxt(n){return(Math.round(n*100)/100+'').replace('.',',')}
 function hoiCan(c,a,d){var kg=0,thieu=0;a.forEach(function(x){var k=kgNum(x.kg);kg+=k;if(!k)thieu++});kg=Math.round(kg*100)/100;
  var h='<div class="sh-h"><span>'+FL[c]+' Chốt hàng '+NM[c]+(d?' · '+esc(d):'')+'</span><span>'+sumTxt(a).split(' · ')[0]+'</span></div>'+
   '<div class="tk" style="text-align:center"><div style="color:#666">Tổng cân hàng về đợt này</div><div style="font-size:44px;font-weight:800;color:#ee4d2d;line-height:1.25">'+kgTxt(kg)+' kg</div>'+
   '<div style="color:#444">Tiền cân bay: '+kgTxt(kg)+' × '+vnd(D.rate)+' = <b>'+vnd(kg*D.rate)+'</b></div></div>'+
   (thieu?'<div class="tk" style="background:#fee2e2;color:#991b1b;font-size:15px">⚠ Còn '+thieu+' món chưa chọn cân, tổng kg đang thiếu. Nên quay lại chọn cân trước khi chốt.</div>':'')+
-  '<div style="font-weight:700;font-size:17px;margin:14px 2px 6px">Đã khớp cân ghi trên bao bì chưa?</div>'+
-  '<button class="btn green" id="ckok">✅ Đã khớp — chốt đợt</button><button class="btn gray" id="ckno">⚠ Chưa khớp</button><div id="cklech"></div>'+
-  '<button class="btn gray" id="ckback">‹ Quay lại danh sách món</button>';
+  '<div class="tk"><div style="font-weight:700;font-size:17px">Cân ghi trên bao bì (kg)</div><input id="ckbao" class="kin" type="text" inputmode="decimal" autocomplete="off" placeholder="vd 43,5"><div id="ckhs" style="margin:8px 2px;font-size:15px;color:#444">Cộng cân của tất cả bao/thùng trong đợt này</div></div>'+
+  '<button class="btn green" id="ckok">✅ Chốt đợt</button><button class="btn gray" id="ckback">‹ Quay lại danh sách món</button>';
  showSheet(h,true);
  $('ckback').onclick=function(){showList()};
- $('ckok').onclick=function(){if(thieu&&!confirm('Còn '+thieu+' món chưa chọn cân. Vẫn chốt?'))return;finish(c,{ok:true,kg:kg})};
- $('ckno').onclick=function(){$('cklech').innerHTML='<div class="tk"><div style="font-weight:600">Cân ghi trên bao bì (kg)</div><input id="ckbao" class="kin" type="text" inputmode="decimal" autocomplete="off" placeholder="vd 30,5"><div id="ckhs" style="margin:8px 2px;color:#444">App đang tính '+kgTxt(kg)+' kg</div><button class="btn" id="ckvan">Vẫn chốt và ghi lại phần lệch</button></div>';
-  var i=$('ckbao');i.focus();i.oninput=function(){var b=kgNum(i.value),l=Math.round((b-kg)*100)/100;$('ckhs').innerHTML=b?(l?'Bao bì '+(l>0?'nhiều hơn':'ít hơn')+' app <b style="color:#dc2626">'+kgTxt(Math.abs(l))+' kg</b>'+' ('+vnd(Math.abs(l)*D.rate)+')':'<b style="color:#16a34a">Khớp rồi ✓</b>'):'App đang tính '+kgTxt(kg)+' kg'};
-  $('ckvan').onclick=function(){var b=kgNum(i.value);if(!b){toast('Nhập cân ghi trên bao bì','err');i.focus();return}
-   if(thieu&&!confirm('Còn '+thieu+' món chưa chọn cân. Vẫn chốt?'))return;finish(c,{ok:Math.abs(b-kg)<0.005,kg:kg,bao:b})}}}
+ var i=$('ckbao');
+ i.oninput=function(){var b=kgNum(i.value),l=Math.round((b-kg)*100)/100;$('ckhs').innerHTML=!b?'Cộng cân của tất cả bao/thùng trong đợt này':!l?'<b style="color:#16a34a">Khớp, không có chênh lệch ✓</b>':
+  'Chênh lệch <b style="color:#dc2626">'+(l>0?'+':'−')+kgTxt(Math.abs(l))+' kg</b> × '+vnd(D.rate)+' = <b>'+(l<0?'−':'')+vnd(Math.abs(l)*D.rate)+'</b><br>'+(l>0?'Tự ghi vào Chi phí bán hàng':'⚠ Bao bì nhẹ hơn tổng cân món, kiểm tra lại')};
+ $('ckok').onclick=function(){var b=kgNum(i.value),l=Math.round((b-kg)*100)/100;
+  if(!b){toast('Nhập cân ghi trên bao bì','err');i.focus();return}
+  if(thieu&&!confirm('Còn '+thieu+' món chưa chọn cân. Vẫn chốt?'))return;
+  if((l<0||l>kg*0.2)&&!confirm('Bao bì '+kgTxt(b)+'kg, tổng cân món '+kgTxt(kg)+'kg: '+(l<0?'bao bì NHẸ hơn':'chênh hơn 20%')+'.\nĐã gõ đúng chưa? OK = chốt.'))return;
+  finish(c,{ok:Math.abs(l)<0.005,kg:kg,bao:b})}}
 function finish(c,can){if(['KR','JP','US'].indexOf(c)<0)return;
  if(Q.some(function(x){return x.c===c})){showSheet('<div class="empty">⏳ Đang đưa món '+NM[c]+' vào File Sapo…</div>',true);qRunC(c,function(e){if(e)showSheet('<div class="empty" style="color:#dc2626">Chưa đưa được món vào File Sapo: '+esc(e.message)+'<br>Thử lại sau ít phút.</div>',true);else{closeSheet();finish(c,can)}});return}
  if(!finish.ok){showSheet('<div class="empty">⏳ Đang lấy danh sách chung…</div>',true);loadSV(function(){finish.ok=1;finish(c,can);finish.ok=0});return}
@@ -447,7 +449,7 @@ function renderSum(res,a,can){var cs=Object.keys(res),tongM=0,tongT=0;
   if(!r.co){h+='<div class="st y">Chưa có File Sapo'+(r.choKien?' — '+r.choKien+' món chờ NCC ghi "CÂN HÀNG VỀ"':'')+'</div></div>';return}
   tongM+=r.soMon;tongT+=r.tong;
   h+='<div class="ln"><span>Đã nhận đợt này (số áo)</span><b>'+nApp+' món</b></div><div class="ln"><span>Trong File Sapo</span><b>'+r.soMon+' món</b></div>'+
-   (c==='KR'&&can?'<div class="ln"><span>Tổng cân</span><b>'+kgTxt(can.kg)+' kg '+(can.ok?'<span style="color:#16a34a">✓ khớp bao bì</span>':'<span style="color:#dc2626">⚠ bao bì '+kgTxt(can.bao)+' kg</span>')+'</b></div><div class="ln"><span>Tiền cân bay (đã cộng vào giá + nợ phí bay)</span><b>'+vnd(can.kg*D.rate)+'</b></div>':'')+
+   (c==='KR'&&can?'<div class="ln"><span>Tổng cân</span><b>'+kgTxt(can.kg)+' kg '+(can.ok?'<span style="color:#16a34a">✓ khớp bao bì</span>':'<span style="color:#dc2626">⚠ bao bì '+kgTxt(can.bao)+' kg</span>')+'</b></div><div class="ln"><span>Tiền cân bay (đã cộng vào giá + nợ phí bay)</span><b>'+vnd(can.kg*D.rate)+'</b></div>'+(can.ok?'':'<div class="ln"><span>Chênh cân bao bì (Chi phí bán hàng)</span><b>'+(can.bao<can.kg?'−':'')+vnd(Math.abs(can.bao-can.kg)*D.rate)+'</b></div>'):'')+
    (r.tienCan?'<div class="ln"><span>Tiền cân (đã chia vào giá)</span><b>'+vnd(r.tienCan)+'</b></div>':'')+
    '<div class="ln"><span>Tổng giá vốn</span><b class="price">'+vnd(r.tong)+'</b></div>'+
    (r.choKien?'<div class="st y">'+r.choKien+' món Mỹ chưa có kiện (chờ NCC ghi "CÂN HÀNG VỀ")</div>':'')+
@@ -587,7 +589,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-27b';
+var VER='2026-12-27c';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
