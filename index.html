@@ -137,7 +137,7 @@ function dig(s){return String(s||'').replace(/\D/g,'')}
 function vnd(n){return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'đ'}
 function kgNum(k){return parseFloat(String(k||'').replace(',','.'))||0}
 function ls(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
-function key(it){return it.c+'|'+it.t+'|'+it.tr+'|'+it.l}
+function key(it){return it.c+'|'+it.t+'|'+it.tr+'|'+it.l+'|'+(it.r||'')}   // có số dòng: nhiều món chung 1 link + 1 mã vẫn là món riêng
 function beep(ok){try{var a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=ok?1300:200;g.gain.value=.25;o.start();o.stop(a.currentTime+(ok?.12:.35))}catch(e){}if(navigator.vibrate)navigator.vibrate(ok?60:[180,80,180])}
 function toast(msg,cls,btn,fn){clearTimeout(toastT);var t=$('toast');t.className=cls||'';t.innerHTML=esc(msg)+(btn?'<button>'+btn+'</button>':'');t.style.display='block';
  if(btn)t.querySelector('button').onclick=function(){t.style.display='none';fn()};toastT=setTimeout(function(){t.style.display='none'},btn?6000:2500)}
@@ -360,7 +360,7 @@ var SV=ls('dangNhan')||null,svT=0,svBusy=false,LISTOPEN=false;
 function svKeys(){var sk={};if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){sk[c+'|'+x.t+'|'+x.row]=1})});return sk}
 function recvAll(){var a=ls('recv')||[],sk=svKeys(),now=Date.now(),q=Q||[];
  a=a.filter(function(x){return x.row&&!sk[x.c+'|'+x.t+'|'+x.row]&&(now-x.at<600000||q.some(function(y){return y.c===x.c&&y.tab===x.t&&y.row==x.row}))});ls('recv',a);
- var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p};
+ var out=[];if(SV)['KR','JP','US'].forEach(function(c){var r=SV[c];if(r&&r.items)r.items.forEach(function(x){var it={c:c,t:x.t,tr:x.tr,l:x.l,p:x.p,r:x.row};
   out.push({k:key(it),c:c,tr:x.tr,p:x.p,kg:x.kg||'',sl:x.sl||1,t:x.t,row:x.row,at:x.at||0,it:it,stt:x.stt||0,img:x.img||'',l:x.l||'',mat:!!x.mat,ss:r.ss||'',gid:(r.gid||{})[x.t]})})});
  return out.concat(a)}
 function clearList(c){var g=recvAll().filter(function(x){return x.c===c});if(!g.length)return;
@@ -580,7 +580,7 @@ function showDot(x){showSheet('<div class="empty">⏳ Đang tải danh sách '+e
   .withFailureHandler(function(e){showSheet('<div class="empty" style="color:#dc2626">Không mở được danh sách: '+esc(e.message)+'</div><button class="btn gray" id="hback">‹ Quay lại Lịch sử</button>',true);$('hback').onclick=drawHist})
   .apiDotDS(x.link)}
 /* ---- tự cập nhật bản mới (điện thoại hay giữ bản cũ trong bộ nhớ đệm) ---- */
-var VER='2026-12-26a';
+var VER='2026-12-27a';
 function chkVer(){fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/var VER='([^']+)'/);
  if(m&&m[1]!==VER&&!Q.length&&!RCV){location.replace(location.pathname+'?v='+m[1]+location.hash)}}).catch(function(){})}
 setTimeout(chkVer,3000);document.addEventListener('visibilitychange',function(){if(!document.hidden)chkVer()});
