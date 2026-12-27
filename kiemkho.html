@@ -35,7 +35,7 @@ video{width:100%;height:100%;object-fit:cover;display:block}
 #kq h2{margin:0}#kq .p{background:#ee4d2d;color:#fff}
 </style></head><body>
 <div id="cam"><video id="vid" playsinline muted></video><div id="khung"></div><div id="nhac">Đưa cả mã vạch vào khung, nghiêng cũng được. Mờ thì lùi ra xa</div><button id="mo">📷 Bắt đầu quét</button></div>
-<div class="so"><b id="n">0</b><span>món đã quét<span id="moi"></span></span></div>
+<div class="so"><b id="n">0</b><span><span id="mon">món đã quét</span><span id="moi"></span></span></div>
 <button id="nap"></button><div class="goi" id="goi" hidden><span>Có phải</span><b id="goim"></b><button class="p" id="goiy">Đúng</button><button id="goin">Không</button></div><div class="nut"><button id="chup">📸 Chụp tem này</button><button id="tay">⌨ Gõ mã tay</button></div>
 <div id="anh"></div><input type="file" id="tep" accept=".txt,text/plain" hidden><div id="ds"></div><button id="xong">Xong, xem kết quả</button><div id="kq"></div>
 <script id="bo">
@@ -149,17 +149,40 @@ function moKho(t){var k=docFile(t);if(!k)return false;KHO=k;MAP={};DAU={};k.ma.f
 function trongKho(m){if(!KHO)return'';if(MAP[m])return m;var p=m.match(/^(.*-\d+)-\d+$/);if(p){if(MAP[p[1]])return p[1];if(DAU[p[1]])return DAU[p[1]]}return''}
 function khoa(m){return trongKho(m)||m}
 function timDs(m){var k=khoa(m);return S.ds.find(function(y){return y.m===m||khoa(y.m)===k})}
-function luu(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+function luu(){luuMay();if(CFG){clearTimeout(henGui);henGui=setTimeout(dongBo,1200)}}
+function luuMay(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
+/* ---- kết nối chung nhiều máy ---- */
+var CFG=null,KHAC=[],KHACM={},henGui,dangGui=false,loiMang='',tonLuc=0;
+function docLink(t){var m=String(t).match(/#c=([\w-]+)/);if(!m)return null;try{var a=atob(m[1].replace(/-/g,'+').replace(/_/g,'/')).split('|');return/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(a[0])&&a[1]?{api:a[0],k:a[1]}:null}catch(e){return null}}
+function linkMoi(){return location.origin+location.pathname+'#c='+btoa(CFG.api+'|'+CFG.k).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function datCfg(c){CFG=c;try{localStorage.setItem('kkcfg',JSON.stringify(c))}catch(e){}try{history.replaceState(null,'',linkMoi())}catch(e){}}
+function goi(q){q.k=CFG.k;var ac=new AbortController(),h=setTimeout(function(){ac.abort()},40000);return fetch(CFG.api,{method:'POST',body:JSON.stringify(q),signal:ac.signal}).then(function(r){return r.json()}).then(function(o){clearTimeout(h);if(o.loi)throw new Error(o.loi);return o},function(e){clearTimeout(h);throw e})}
+function banDo(){var o={};S.ds.forEach(function(x){o[x.m]=x.sl});return o}
+function chuaGui(){var a=banDo(),g=S.gui||{},o=[];S.ds.forEach(function(x){if(g[x.m]!==x.sl)o.push([x.m,x.sl,x.k||''])});for(var m in g)if(g[m]>0&&a[m]===undefined)o.push([m,0,'']);return o}
+function dongBo(){if(!CFG||!S.ten||dangGui)return;dangGui=true;var T=S.dot?chuaGui():[];
+ return goi({fn:'dongBo',may:S.may,ten:S.ten,dot:S.dot||'',ban:S.dot?S.ban||'':'',thay:T}).then(function(o){dangGui=false;loiMang='';S.gui=S.gui||{};T.forEach(function(x){S.gui[x[0]]=x[1]});
+  if(S.dot&&o.dot!==S.dot){xoaMay();$('moi').textContent='Đã bắt đầu đợt kiểm mới'}
+  S.dot=o.dot;S.ban=o.ban;if(o.khac){KHAC=o.khac;lapKhac()}luuMay();ve();if(chuaGui().length){clearTimeout(henGui);henGui=setTimeout(dongBo,400)}},function(e){dangGui=false;loiMang=/khoá/.test(e.message)?e.message:'Mất mạng';ve()})}
+function xoaMay(){S.anh.forEach(function(a){xoaAnh(a.id)});S={ds:[],anh:[],ms:0,may:S.may,ten:S.ten,dot:S.dot};KHAC=[];lapKhac();cuoi='';cuoiT=0}
+function layTon(moi){if(!CFG)return Promise.resolve();return goi({fn:'ton',moi:moi?1:0}).then(function(o){tonLuc=Date.now();if(o.ton!==tonCu){nhoTon(o.ton)}},function(e){loiMang=/khoá/.test(e.message)?e.message:'Mất mạng';ve()})}
+var tonCu='';function nhoTon(t){if(!moKho(t))return false;tonCu=t;lapKhac();kho(function(d){if(d)d.transaction('anh','readwrite').objectStore('anh').put(t,'tonkho')});ve();return true}
+function lapKhac(){KHACM={};KHAC.forEach(function(x){var k=khoa(x[0]);(KHACM[k]||(KHACM[k]=[])).push(x)})}
+/* gộp mọi máy: hàng lô cộng dồn; mã chỉ có 1 món mà 2 người cùng quét thì vẫn là 1 */
+function gop(){var o={};function add(m,sl){var k=khoa(m),a=o[k]||(o[k]={m:k,cong:0,max:0,ten:m});a.cong+=sl;a.max=Math.max(a.max,sl)}S.ds.forEach(function(x){add(x.m,x.sl)});KHAC.forEach(function(x){add(x[0],x[1])});
+ return Object.keys(o).map(function(k){var a=o[k];return{m:k,ten:a.ten,sl:MAP[k]&&MAP[k].sl>1?a.cong:a.max}})}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return'&#'+c.charCodeAt(0)+';'})}
-function tong(){return S.ds.reduce(function(a,x){return a+x.sl},0)}
+function tong(){return gop().reduce(function(a,x){return a+x.sl},0)}
 var GIU=40;/* chỉ vẽ 40 mã gần nhất cho nhẹ máy, dữ liệu vẫn giữ đủ */
-function ve(){$('n').textContent=tong();$('nap').className=KHO?'co':'';$('nap').textContent=KHO?'Tồn kho lúc '+KHO.luc.slice(11)+' '+KHO.luc.slice(8,10)+'/'+KHO.luc.slice(5,7)+' · '+KHO.ma.length+' mã · bấm để đổi':'📄 Nạp file tồn kho để quét nhạy hơn';var n=S.ds.length,h='';
+function ve(){$('n').textContent=tong();var ng={};KHAC.forEach(function(x){ng[x[3]]=x[2]});var sn=Object.keys(ng).length,cg=CFG?chuaGui().length:0,tk=KHO?'Tồn '+KHO.luc.slice(11,16)+' '+KHO.luc.slice(8,10)+'/'+KHO.luc.slice(5,7):'Đang tải tồn kho…';
+ $('nap').className=CFG||KHO?'co':'';$('nap').textContent=CFG?(loiMang?'⚠ '+loiMang+(cg?', còn '+cg+' mã chờ gửi':''):cg?'Đang gửi '+cg+' mã…':'● Đã đồng bộ')+' · '+tk+' · '+(sn?(sn+1)+' người':'1 người')+' ▾':KHO?tk+' · file, chưa kết nối ▾':'Kết nối để kiểm chung và tự lấy tồn kho';
+ $('mon').textContent=CFG&&sn?'món cả nhóm, bạn quét '+S.ds.reduce(function(a,x){return a+x.sl},0):'món đã quét';
+ var n=S.ds.length,h='';
  for(var i=n-1;i>=Math.max(0,n-GIU);i--){var x=S.ds[i];h+='<div class="d"><i>'+esc(x.m)+(x.k==='sua'?' <small>tem in lỗi, đã tự sửa</small>':x.k==='tay'?' <small>gõ tay</small>':x.k==='anh'?' <small>từ ảnh</small>':x.k==='kho'?' <small>khớp với tồn kho</small>':MAU.test(x.m)?'':' <small>mã lạ, kiểm tra lại</small>')+(KHO&&!trongKho(x.m)?' <small style="color:#b91c1c">không có trong tồn kho</small>':'')+'</i><button data-t="'+i+'" aria-label="Bớt">−</button><em>'+x.sl+'</em><button data-c="'+i+'" aria-label="Thêm">+</button></div>'}
  $('ds').innerHTML=h+(n>GIU?'<p style="text-align:center;color:#666">và '+(n-GIU)+' mã trước đó</p>':'');veAnh()}
 /* ---- ảnh tem không quét được: lưu trong máy ---- */
 var DB=null,HINH={};function kho(cb){if(DB)return cb(DB);var q=indexedDB.open('kiemkho',1);q.onupgradeneeded=function(){q.result.createObjectStore('anh')};q.onsuccess=function(){DB=q.result;cb(DB)};q.onerror=function(){cb(null)}}
 function ghiAnh(id,u,cb){HINH[id]=u;kho(function(d){if(!d)return cb(false);var t=d.transaction('anh','readwrite');t.objectStore('anh').put(u,id);t.oncomplete=function(){cb(true)};t.onerror=t.onabort=function(){cb(false)}})}
-function taiAnh(){kho(function(d){if(!d)return;var k=d.transaction('anh').objectStore('anh').get('tonkho');k.onsuccess=function(){if(k.result&&moKho(k.result))ve()};S.anh.forEach(function(a){var q=d.transaction('anh').objectStore('anh').get(a.id);q.onsuccess=function(){if(q.result){HINH[a.id]=q.result;veAnh()}}})})}
+function taiAnh(){kho(function(d){if(!d)return;var k=d.transaction('anh').objectStore('anh').get('tonkho');k.onsuccess=function(){if(k.result&&!KHO&&moKho(k.result)){tonCu=k.result;lapKhac();ve()}};S.anh.forEach(function(a){var q=d.transaction('anh').objectStore('anh').get(a.id);q.onsuccess=function(){if(q.result){HINH[a.id]=q.result;veAnh()}}})})}
 function xoaAnh(id){delete HINH[id];kho(function(d){if(d)d.transaction('anh','readwrite').objectStore('anh').delete(id)})}
 function choDoan(){return S.anh.filter(function(a){return!a.ma})}
 function veAnh(){$('anh').innerHTML=S.anh.slice().reverse().map(function(a){return'<button data-a="'+a.id+'" class="'+(a.ma?'ok':'')+'">'+(HINH[a.id]?'<img src="'+HINH[a.id]+'" alt="">':'<div class="x"></div>')+'<span>'+a.so+'. '+(a.ma?esc(a.ma):'chưa rõ mã')+'</span></button>'}).join('')}
@@ -170,7 +193,7 @@ $('chup').onclick=function(){var v=$('vid');if(!st||!v.videoWidth){loi('Bấm B�
  ghiAnh(id,c.toDataURL('image/jpeg',.82),function(ok){if(!ok){delete HINH[id];$('moi').textContent='Chưa lưu được ảnh, bộ nhớ máy đầy?';bip(200,.3);return}
   S.anh.push({id:id,so:so,ma:''});S.t=0;cuoiT=0;luu();ve();$('moi').textContent='📸 Đã lưu ảnh '+so;sang('ok');bip(900,.09)})};
 /* gắn mã cho 1 ảnh (Claude đoán hoặc gõ tay) */
-function gan(a,ma){ma=ma.trim().toUpperCase();if(a.ma){var i=S.ds.findIndex(function(x){return x.m===a.ma&&x.k==='anh'});if(i>=0&&--S.ds[i].sl<1)S.ds.splice(i,1)}a.ma=ma;if(!ma)return'';var o=timDs(ma);if(o){if(o.k==='anh'){o.sl++;return'trung'}a.trung=1;return'trung'}S.ds.push({m:ma,sl:1,k:'anh'});return'moi'}
+function gan(a,ma){ma=ma.trim().toUpperCase();if(a.ma){var i=S.ds.findIndex(function(x){return x.m===a.ma&&x.k==='anh'});if(i>=0&&--S.ds[i].sl<1)S.ds.splice(i,1)}a.ma=ma;if(!ma)return'';var o=timDs(ma);if(!o&&KHACM[khoa(ma)])return'trung';if(o){if(o.k==='anh'){o.sl++;return'trung'}a.trung=1;return'trung'}S.ds.push({m:ma,sl:1,k:'anh'});return'moi'}
 $('anh').onclick=function(e){var b=e.target.closest('button');if(!b)return;var a=S.anh.find(function(x){return x.id===b.dataset.a});if(!a)return;tat();
  bang('<h2>Ảnh '+a.so+'</h2>'+(HINH[a.id]?'<img src="'+HINH[a.id]+'" alt="Ảnh tem">':'')+'<div id="gy" style="display:grid;gap:8px"></div><input id="go" autocapitalize="characters" autocomplete="off" placeholder="Gõ mã, vd N1012-82-040" value="'+esc(a.ma)+'"><button class="p" id="gok">Lưu mã</button><button id="dong">Quay lại</button><button id="bo">Xoá ảnh này</button>');
  if(W&&HINH[a.id]&&!a.ma)doanAnh(a,function(g){if(!$('gy')||!g.length)return;$('gy').innerHTML='<p>App đoán là mã nào? So với chữ trên tem rồi bấm:</p>'+g.map(function(m){return'<button data-g="'+esc(m)+'">'+esc(m)+'</button>'}).join('');$('gy').onclick=function(e){var b=e.target.closest('button');if(b){$('go').value=b.dataset.g;$('gok').click()}}});
@@ -185,6 +208,7 @@ var tk;function sang(c){$('khung').className=c;clearTimeout(tk);tk=setTimeout(fu
 var cuoi='',cuoiT=0;
 function nhan(m,k){m=m.trim().toUpperCase();var now=Date.now(),x=timDs(m);$('goi').hidden=true;
  if(x){if(m!==cuoi||now-cuoiT>2500){sang('cu');bip(420,.12);$('moi').innerHTML='Đã quét rồi: '+esc(m)+' <button id="them1">+1 món</button>';$('them1').onclick=function(){x.sl++;luu();ve();$('moi').textContent='✓ '+m+' ×'+x.sl}}cuoi=m;cuoiT=now;return}
+ var kh=KHACM[khoa(m)];if(kh&&k!=='them'){if(m!==cuoi||now-cuoiT>2500){sang('cu');bip(420,.12);$('moi').innerHTML=esc(kh[0][2])+' đã quét: '+esc(m)+' <button id="them1">+1 món</button>';$('them1').onclick=function(){var l=MAP[khoa(m)]&&MAP[khoa(m)].sl>1,mx=Math.max.apply(null,kh.map(function(z){return z[1]}));S.ds.push({m:m,sl:l?1:mx+1,k:k});luu();ve();$('moi').textContent='✓ '+m+' thêm 1 món'}}cuoi=m;cuoiT=now;return}
  /* chỉ tính thời gian giữa 2 món sát nhau, nghỉ lâu thì bỏ qua */
  if(cuoiT&&k!=='tay'){var d=now-(S.t||0);if(d<20000){S.ms+=d;S.nm=(S.nm||0)+1}}S.t=now;cuoi=m;cuoiT=now;
  S.ds.push({m:m,sl:1,k:k});luu();ve();$('moi').textContent='✓ '+m;sang('ok');bip(1250,.09);if(navigator.vibrate)navigator.vibrate(50)}
@@ -195,11 +219,20 @@ var W=null,ban=false,cho='',choT=0,DIEM={},cam={},DOI={};try{W=new Worker(URL.cr
   var g=d.g;if(!g)return;
   /* cộng dồn vài khung hình liên tiếp rồi mới quyết */
   for(var k in DIEM)if(now-DIEM[k].t>3500)delete DIEM[k];var o=DIEM[g.m]||(DIEM[g.m]={n:0,y:0});o.t=now;o.n+=g.chac;o.y++;
-  if(o.n>=2){DIEM={};nhan(g.m,'kho')}else if(o.y>=3&&g.c>.55&&!(cam[g.m]>now)&&$('goim').textContent!==g.m+' '){goiY(g.m)}};W.onerror=function(){ban=false}}catch(e){}
-function goiY(m){var x=timDs(m);if(x)return;$('goim').textContent=m;$('goi').hidden=false}
+  if(o.n>=2){DIEM={};nhan(g.m,'kho')}else if(KHACM[khoa(g.m)]&&o.y>=2&&g.c>.6){DIEM={};nhan(g.m,'kho')}else if(o.y>=3&&g.c>.55&&!(cam[g.m]>now)&&$('goim').textContent!==g.m+' '){goiY(g.m)}};W.onerror=function(){ban=false}}catch(e){}
+function goiY(m){if(timDs(m)||KHACM[khoa(m)])return;$('goim').textContent=m;$('goi').hidden=false}
 $('goiy').onclick=function(){nhan($('goim').textContent,'kho')};$('goin').onclick=function(){cam[$('goim').textContent]=Date.now()+15000;$('goi').hidden=true};
-$('nap').onclick=function(){$('tep').click()};
-$('tep').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){if(!moKho(t)){$('moi').textContent='File này không phải file tồn kho';return}kho(function(d){if(d)d.transaction('anh','readwrite').objectStore('anh').put(t,'tonkho')});ve();$('moi').textContent='✓ Đã nạp '+KHO.ma.length+' mã tồn'})};
+$('nap').onclick=function(){tat();if(!CFG)return manKetNoi();
+ var ng={};KHAC.forEach(function(x){var a=ng[x[3]]||(ng[x[3]]=[x[2],0]);a[1]+=x[1]});
+ bang('<h2>Đang kiểm chung</h2><div class="ls"><div><b>'+esc(S.ten||'Bạn')+'</b> (máy này): '+S.ds.reduce(function(a,x){return a+x.sl},0)+' món</div>'+Object.keys(ng).map(function(m){return'<div><b>'+esc(ng[m][0])+'</b>: '+ng[m][1]+' món</div>'}).join('')+'</div><button class="p" id="moiNg">Mời người cùng kiểm</button><button id="tonMoi">Lấy tồn kho mới nhất</button><p id="baoTon" style="color:#555">'+(KHO?'Tồn theo số Sapo lúc '+KHO.luc.slice(11,16)+' '+KHO.luc.slice(8,10)+'/'+KHO.luc.slice(5,7)+'.':'')+' Số này mới theo lần app Giao hàng lấy số gần nhất.</p><button id="doiTen">Đổi tên</button><button id="dong">Quay lại</button>');
+ $('moiNg').onclick=function(){var b=this,l=linkMoi();if(navigator.share)navigator.share({title:'Kiểm kho',text:'Mở link này bằng Safari để cùng kiểm kho',url:l}).catch(function(){});else navigator.clipboard.writeText(l).then(function(){b.textContent='Đã sao chép link ✓'})};
+ $('tonMoi').onclick=function(){var b=this;b.disabled=true;b.textContent='Đang lấy…';layTon(true).then(function(){b.disabled=false;b.textContent=loiMang?'Chưa lấy được, thử lại':'Đã lấy ✓';if(KHO)$('baoTon').textContent='Tồn theo số Sapo lúc '+KHO.luc.slice(11,16)+' '+KHO.luc.slice(8,10)+'/'+KHO.luc.slice(5,7)+'.'})};
+ $('doiTen').onclick=hoiTen};
+function manKetNoi(){bang('<h2>Kết nối kiểm kho chung</h2><p>Dán link kết nối vào đây:</p><input id="lk" autocomplete="off" placeholder="https://…#c=…"><button class="p" id="lkok">Kết nối</button><p id="lkb"></p><button id="lkf">Chưa có link, nạp file tồn kho</button><button id="dong">Quay lại</button>');
+ $('lkok').onclick=function(){var c=docLink($('lk').value);if(!c){$('lkb').textContent='Link chưa đúng. Sao chép cả đoạn, gồm phần sau dấu #.';return}datCfg(c);batDau()};$('lkf').onclick=function(){dongBang();$('tep').click()}}
+function hoiTen(){bang('<h2>Bạn tên gì?</h2><p>Để người khác biết ai đã quét món nào.</p><input id="tn" autocomplete="off" maxlength="20" placeholder="vd Ngân" value="'+esc(S.ten||'')+'"><button class="p" id="tnok">Bắt đầu kiểm</button>');$('tnok').onclick=function(){var v=$('tn').value.trim();if(!v){$('tn').focus();return}S.ten=v;luuMay();dongBang();ve();dongBo()}}
+function batDau(){if(!CFG)return;S.ban='';if(!S.may)S.may='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);luuMay();ve();layTon();if(!S.ten)hoiTen();else{dongBang();dongBo()}}
+$('tep').onchange=function(){var f=this.files[0];this.value='';if(!f)return;f.text().then(function(t){if(!nhoTon(t)){$('moi').textContent='File này không phải file tồn kho';return}$('moi').textContent='✓ Đã nạp '+KHO.ma.length+' mã tồn'})};
 var chay=false,st=null,doc=false,cv=document.createElement('canvas');
 function vong(){if(!chay)return;var v=$('vid');
  if(v.videoWidth&&!doc){doc=true;
@@ -226,20 +259,23 @@ function ghep(cb){var L=choDoan().filter(function(a){return HINH[a.id]}),F=[],p=
   G.forEach(function(a,i){var m=new Image();m.onload=m.onerror=function(){if(m.width){var z=Math.min((W-12)/m.width,(H-12)/m.height),X=(i%2)*W+6,Y=Math.floor(i/2)*H+6;x.drawImage(m,X,Y,m.width*z,m.height*z);x.fillStyle='#ee4d2d';x.fillRect(X,Y,96,64);x.fillStyle='#fff';x.font='bold 46px sans-serif';x.textAlign='center';x.fillText(a.so,X+48,Y+49)}
    if(++k===G.length)c.toBlob(function(b){F.push(new File([b],'tem-'+(F.length+1)+'.jpg',{type:'image/jpeg'}));tam()},'image/jpeg',.85)};m.src=HINH[a.id]})})()}
 function chuBao(){var C=choDoan(),g=S.nm?(S.ms/S.nm/1000).toFixed(1).replace('.',','):'?';
- return'KIỂM KHO: '+S.ds.length+' mã, '+tong()+' món, '+C.length+' ảnh chưa rõ mã ('+g+' giây/món)\n'+(C.length?'Nhờ Claude xem ảnh tem số '+C.map(function(a){return a.so}).join(', ')+', đoán mã trong các mã còn thiếu, trả lời dạng "số = mã".\n':'')+'So với tồn kho giúp mình: khớp, thiếu, thừa.\n\n'+S.ds.map(function(x){return x.m+(x.sl>1?' x'+x.sl:'')}).join('\n')}
-function soKhop(){var T={},o={khop:[],thieu:[],giao:[],thua:[]};S.ds.forEach(function(x){var k=trongKho(x.m);if(k)T[k]=(T[k]||0)+x.sl;else o.thua.push([x.m,x.sl,''])});
+ var G=gop();return'KIỂM KHO: '+G.length+' mã, '+tong()+' món, '+C.length+' ảnh chưa rõ mã ('+g+' giây/món)\n'+(C.length?'Nhờ Claude xem ảnh tem số '+C.map(function(a){return a.so}).join(', ')+', đoán mã trong các mã còn thiếu, trả lời dạng "số = mã".\n':'')+'So với tồn kho giúp mình: khớp, thiếu, thừa.\n\n'+G.map(function(x){return x.ten+(x.sl>1?' x'+x.sl:'')}).join('\n')}
+function soKhop(){var T={},o={khop:[],thieu:[],giao:[],thua:[]};gop().forEach(function(x){if(MAP[x.m])T[x.m]=x.sl;else o.thua.push([x.ten,x.sl,''])});
  KHO.ma.forEach(function(x){var n=T[x.m]||0,c=x.sl-n;if(n)o.khop.push([x.m,Math.min(n,x.sl),'']);if(c>0){var g=x.t.charAt(0)==='g'?Math.min(c,+x.t.slice(1)||1):0;if(g)o.giao.push([x.m,g,'']);if(c>g)o.thieu.push([x.m,c-g,n?'mới thấy '+n+'/'+x.sl:''])}if(c<0)o.thua.push([x.m,-c,'tồn ghi '+x.sl+', quét được '+n])});return o}
 function mon(a){return a.reduce(function(s,x){return s+x[1]},0)}
 function xemDs(t,a){bang('<h2>'+t+'</h2><p>'+a.length+' mã, '+mon(a)+' món</p><button class="p" id="cd">Sao chép danh sách</button><button id="ve2">Quay lại</button><div class="ls">'+a.slice(0,400).map(function(x){return'<div>'+esc(x[0])+(x[1]>1?' ×'+x[1]:'')+(x[2]?' <small>'+esc(x[2])+'</small>':'')+'</div>'}).join('')+(a.length>400?'<div>… sao chép để xem đủ</div>':'')+'</div>');
  $('cd').onclick=function(){var b=this;navigator.clipboard.writeText(t+' ('+a.length+' mã)\n'+a.map(function(x){return x[0]+(x[1]>1?' x'+x[1]:'')}).join('\n')).then(function(){b.textContent='Đã sao chép ✓'})};$('ve2').onclick=function(){$('xong').click()}}
 $('xong').onclick=function(){tat();var C=choDoan(),F=null,Q=KHO&&soKhop();
- bang('<h2>Đã quét '+tong()+' món</h2><p>'+S.ds.length+' mã'+(C.length?', còn <b>'+C.length+' ảnh chưa rõ mã</b>':'')+'</p>'+(Q?'<div class="o3"><button data-q="khop" style="background:#dcfce7"><b>'+mon(Q.khop)+'</b>Khớp</button><button data-q="thieu" style="background:#fee2e2"><b>'+mon(Q.thieu)+'</b>Chưa thấy</button><button data-q="thua" style="background:#fef3c7"><b>'+mon(Q.thua)+'</b>Thừa</button></div>'+(Q.giao.length?'<p style="color:#555">'+mon(Q.giao)+' món đang giao hoặc đã bán, Sapo chưa trừ, không tính là thiếu.</p>':''):'')+'<button class="p" id="chep">1. Sao chép danh sách mã</button>'+(C.length?'<button class="p" id="gui" disabled>Đang ghép ảnh…</button><p style="color:#555">Gửi cả hai cho Claude. Claude trả lời xong thì dán vào đây:</p><textarea id="dan" rows="4" placeholder="1 = N1012-82-040"></textarea><button id="nhap">Điền mã vào ảnh</button><p id="bao"></p>':'')+'<button id="dong">Quét tiếp</button><button id="xoa">Xoá hết, kiểm lại từ đầu</button>');
+ bang('<h2>Đã quét '+tong()+' món</h2><p>'+gop().length+' mã'+(KHAC.length?' của cả nhóm':'')+(C.length?', còn <b>'+C.length+' ảnh chưa rõ mã</b>':'')+'</p>'+(Q?'<div class="o3"><button data-q="khop" style="background:#dcfce7"><b>'+mon(Q.khop)+'</b>Khớp</button><button data-q="thieu" style="background:#fee2e2"><b>'+mon(Q.thieu)+'</b>Chưa thấy</button><button data-q="thua" style="background:#fef3c7"><b>'+mon(Q.thua)+'</b>Thừa</button></div>'+(Q.giao.length?'<p style="color:#555">'+mon(Q.giao)+' món đang giao hoặc đã bán, Sapo chưa trừ, không tính là thiếu.</p>':''):'')+'<button class="p" id="chep">1. Sao chép danh sách mã</button>'+(C.length?'<button class="p" id="gui" disabled>Đang ghép ảnh…</button><p style="color:#555">Gửi cả hai cho Claude. Claude trả lời xong thì dán vào đây:</p><textarea id="dan" rows="4" placeholder="1 = N1012-82-040"></textarea><button id="nhap">Điền mã vào ảnh</button><p id="bao"></p>':'')+'<button id="dong">Quét tiếp</button><button id="xoa">'+(CFG?'Bắt đầu đợt kiểm mới (mọi máy)':'Xoá hết, kiểm lại từ đầu')+'</button>');
  if(Q)document.querySelector('.o3').onclick=function(e){var b=e.target.closest('button');if(b)xemDs({khop:'Khớp',thieu:'Chưa thấy trong kho',thua:'Thừa, không có trong tồn'}[b.dataset.q],Q[b.dataset.q])};
  $('chep').onclick=function(){var b=this;navigator.clipboard.writeText(chuBao()).then(function(){b.textContent='1. Đã sao chép ✓'}).catch(function(){b.textContent='Chưa sao chép được, bấm lại'})};
  if(C.length){ghep(function(f){F=f;if($('gui')){$('gui').disabled=!f.length;$('gui').textContent='2. Gửi '+C.length+' ảnh tem ('+f.length+' tấm)'}});
   $('gui').onclick=function(){if(!F)return;if(navigator.canShare&&navigator.canShare({files:F}))navigator.share({files:F}).catch(function(){});else F.forEach(function(f){var l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()})};
   $('nhap').onclick=function(){var ok=0,tr=[],R=/(\d+)\s*(?:=|:|→|->)\s*\**\s*([A-Za-z]{0,4}-?\d{3,4}(?:-\d{1,4}){0,2})/g,m,t=$('dan').value;while(m=R.exec(t)){var a=S.anh.find(function(x){return x.so===+m[1]});if(!a||a.ma)continue;if(gan(a,m[2])==='trung')tr.push(a.so);ok++}
    luu();ve();$('bao').innerHTML=ok?'<b>Đã điền '+ok+' ảnh.</b>'+(tr.length?' Ảnh '+tr.join(', ')+' trùng mã đã có, mở ra xem lại.':'')+(choDoan().length?' Còn '+choDoan().length+' ảnh, bấm vào ảnh để gõ tay.':''):'Chưa thấy dòng nào dạng 1 = N1012-82-040'}}
- $('xoa').onclick=function(){if(this.dataset.a){S.anh.forEach(function(a){xoaAnh(a.id)});S={ds:[],anh:[],ms:0};cuoi='';cuoiT=0;luu();ve();$('moi').textContent='';dongBang()}else{this.dataset.a=1;this.textContent='Bấm lần nữa để xoá cả danh sách và ảnh'}}};
-taiAnh();ve();
+ $('xoa').onclick=function(){var b=this;function xong(){xoaMay();luuMay();ve();$('moi').textContent=CFG?'Đã bắt đầu đợt kiểm mới':'';dongBang()}if(!b.dataset.a){b.dataset.a=1;b.textContent=CFG?'Bấm lần nữa: danh sách và ảnh trên MỌI máy sẽ về 0':'Bấm lần nữa để xoá cả danh sách và ảnh';return}if(!CFG)return xong();b.disabled=true;b.textContent='Đang mở đợt mới…';goi({fn:'dotMoi',dot:S.dot}).then(function(o){S.dot=o.dot;xong();dongBo()},function(){b.disabled=false;b.textContent='Mất mạng, bấm để thử lại'})}};
+taiAnh();(function(){var c=docLink(location.hash);if(!c)try{c=JSON.parse(localStorage.getItem('kkcfg'))}catch(e){}if(c&&c.api)datCfg(c)})();
+ve();batDau();
+setInterval(function(){if(document.hidden||!CFG)return;dongBo();if(Date.now()-tonLuc>3e5){tonLuc=Date.now();layTon()}},9000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG){dongBo();layTon()}});
 </script></body></html>
