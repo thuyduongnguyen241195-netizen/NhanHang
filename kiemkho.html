@@ -1,12 +1,12 @@
 <!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kiểm kho">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#111827"><title>Kiểm kho</title>
+<link rel="apple-touch-icon" href="kiemkho-icon.png"><link rel="icon" href="kiemkho-icon.png"><meta name="robots" content="noindex"><meta name="theme-color" content="#111827"><title>Kiểm kho</title>
 <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
 body{margin:0;background:#f2f3f5;color:#111;min-height:100dvh;display:flex;flex-direction:column}
-#cam{position:relative;background:#111827;height:44dvh;overflow:hidden;flex:none}
+#cam{position:relative;margin-top:env(safe-area-inset-top);background:#111827;height:44dvh;overflow:hidden;flex:none}
 video{width:100%;height:100%;object-fit:cover;display:block}
 #khung{position:absolute;left:4%;right:4%;top:9%;bottom:17%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0006;transition:border-color .1s}
 #khung.ok{border-color:#22c55e;border-width:6px}#khung.cu{border-color:#facc15;border-width:6px}
